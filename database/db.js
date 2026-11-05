@@ -2,7 +2,11 @@ import mysql from 'mysql2'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
-process.loadEnvFile(fileURLToPath(new URL('../.env', import.meta.url)))
+try {
+    process.loadEnvFile(fileURLToPath(new URL('../.env', import.meta.url)));
+} catch (e) {
+    // .env opcional ou já carregado
+}
 
 export default class Database {
 

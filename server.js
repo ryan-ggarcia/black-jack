@@ -1,24 +1,70 @@
 import express from 'express';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
-const app = express();
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-import http from 'http'
-const server = http.createServer(app);
-import { Server } from 'socket.io'
+import { Server } from 'socket.io';
 
+import authRoute from './routes/authRoute.js';
+import salaRoute from './routes/salaRoute.js';
+import docsRoute from './routes/docsRoute.js';
+import errorHandler from './middlewares/errorHandler.js';
 import socketInit from './sockets/socket.js';
 
-const io = new Server(server);
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
+const app = express();
+const server = http.createServer(app);
 
-socketInit(io);
+// Configuração do Socket.IO com suporte a CORS
+const io = new Server(server, {
+    cors: {
+        origin: '*',
+        methods: ['GET', 'POST']
+    }
+});
+
+// Middleware para CORS no Express
+app.use((req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-access-token');
+    if (req.method === 'OPTIONS') {
+        return res.sendStatus(200);
+    }
+    next();
+});
 
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(express.static(path.join(__dirname, 'public')));
 
-app.use(express.static(__dirname + '/public'));
+// Inicialização dos Sockets
+socketInit(io);
 
-server.listen('5000', function () {
-    console.log('backend em execução');
-})
+// Rotas da API RESTful
+app.use('/api/auth', authRoute);
+app.use('/api/salas', salaRoute);
+app.use('/api/docs', docsRoute);
+
+// Rota de Health Check
+app.get('/api/health', (req, res) => {
+    res.json({
+        status: 'online',
+        projeto: 'FIPP21 - Blackjack Multiplayer',
+        timestamp: new Date().toISOString()
+    });
+});
+
+// Tratamento centralizado de erros
+app.use(errorHandler);
+
+const PORT = process.env.PORT || 5000;
+if (process.env.NODE_ENV !== 'test') {
+    server.listen(PORT, () => {
+        console.log(`[FIPP21] Servidor Backend rodando na porta ${PORT}`);
+        console.log(`[FIPP21] Documentação Swagger disponível em: http://localhost:${PORT}/api/docs`);
+    });
+}
+
+export { app, server, io };
