@@ -1,34 +1,27 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '../../context/AuthContext';
+import AppHeader from '../../components/AppHeader';
+import AppFooter from '../../components/AppFooter';
 
 export default function LobbyPage() {
-    const { usuario, token, estaAutenticado, carregando, logout } = useAuth();
+    const { usuario, token, estaAutenticado, carregando } = useAuth();
     const router = useRouter();
 
     const [salas, setSalas] = useState([]);
     const [buscando, setBuscando] = useState(true);
+    const [filtro, setFiltro] = useState('todas');
     const [modalCriarAberto, setModalCriarAberto] = useState(false);
     const [nomeNovaSala, setNomeNovaSala] = useState('');
     const [criando, setCriando] = useState(false);
     const [codigoEntrada, setCodigoEntrada] = useState('');
     const [erro, setErro] = useState('');
 
-    useEffect(() => {
-        if (!carregando && !estaAutenticado) {
-            router.push('/login');
-            return;
-        }
-
-        if (token) {
-            carregarSalas();
-        }
-    }, [carregando, estaAutenticado, token]);
-
-    const carregarSalas = async () => {
+    const carregarSalas = useCallback(async () => {
+        if (!token) return;
         setBuscando(true);
         try {
             const res = await fetch('http://localhost:5000/api/salas', {
@@ -43,7 +36,29 @@ export default function LobbyPage() {
         } finally {
             setBuscando(false);
         }
-    };
+    }, [token]);
+
+    useEffect(() => {
+        if (!carregando && !estaAutenticado) {
+            router.push('/login');
+            return;
+        }
+
+        if (token) {
+            carregarSalas();
+        }
+    }, [carregando, estaAutenticado, token, router, carregarSalas]);
+
+    useEffect(() => {
+        if (!modalCriarAberto) return;
+        const onKeyDown = (event) => {
+            if (event.key === 'Escape') {
+                setModalCriarAberto(false);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [modalCriarAberto]);
 
     const handleCriarSala = async (e) => {
         e.preventDefault();
@@ -101,246 +116,336 @@ export default function LobbyPage() {
 
     if (carregando || !estaAutenticado) {
         return (
-            <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <p style={{ color: 'var(--text-muted)' }}>Carregando dados da sessão...</p>
+            <div className="page-shell" style={{ alignItems: 'center', justifyContent: 'center' }}>
+                <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>
+                    Carregando dados da sessão...
+                </p>
             </div>
         );
     }
 
+    const salasComJogadores = salas.filter((s) => Number(s.totalJogadores) > 0);
+    const salasFiltradas = filtro === 'com_jogadores' ? salasComJogadores : salas;
+
     return (
-        <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-            {/* Header do Lobby */}
-            <header style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                padding: '20px 48px',
-                borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-                background: 'rgba(9, 14, 18, 0.85)',
-                backdropFilter: 'blur(10px)',
-                position: 'sticky',
-                top: 0,
-                zIndex: 50
-            }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <div style={{
-                        width: '38px',
-                        height: '38px',
-                        borderRadius: '8px',
-                        background: 'linear-gradient(135deg, #e6b84a 0%, #b8860b 100%)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontWeight: '900',
-                        color: '#090e12',
-                        fontSize: '18px'
-                    }}>
-                        21
-                    </div>
-                    <span className="font-casino" style={{ fontSize: '22px', fontWeight: '800', color: '#fff' }}>
-                        FIPP<span style={{ color: 'var(--gold-primary)' }}>21</span> LOBBY
-                    </span>
-                </div>
+        <div className="page-shell">
+            <AppHeader variant="private" activeRoute="lobby" />
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-                    <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontWeight: '700', color: '#fff', fontSize: '15px' }}>{usuario?.nome}</div>
-                        <div style={{ color: 'var(--text-muted)', fontSize: '12px' }}>{usuario?.email}</div>
-                    </div>
-                    <button onClick={logout} className="btn-secondary" style={{ padding: '8px 16px', fontSize: '13px' }}>
-                        Sair
-                    </button>
-                </div>
-            </header>
-
-            {/* Painel Central do Lobby */}
-            <main style={{ maxWidth: '1100px', margin: '0 auto', width: '100%', padding: '40px 24px', flex: 1 }}>
-                {erro && (
-                    <div style={{
-                        padding: '14px 20px',
-                        borderRadius: '8px',
-                        background: 'rgba(239, 68, 68, 0.15)',
-                        border: '1px solid rgba(239, 68, 68, 0.3)',
-                        color: '#f87171',
-                        fontSize: '14px',
-                        marginBottom: '24px'
-                    }}>
-                        {erro}
-                    </div>
-                )}
-
-                {/* Barra de Ações: Criar Sala e Entrar por Código */}
-                <div style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: '20px',
-                    marginBottom: '36px'
-                }}>
-                    <div>
-                        <h1 className="font-casino" style={{ fontSize: '28px', fontWeight: '800', color: '#fff' }}>
-                            Mesas Disponíveis
-                        </h1>
-                        <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>
-                            Escolha uma mesa aberta para jogar ou crie a sua própria sala
-                        </p>
-                    </div>
-
-                    <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                        <form onSubmit={handleEntrarPorCodigo} style={{ display: 'flex', gap: '8px' }}>
-                            <input
-                                type="number"
-                                placeholder="ID da Mesa..."
-                                value={codigoEntrada}
-                                onChange={(e) => setCodigoEntrada(e.target.value)}
+            <main className="lobby-main">
+                <div className="container-main">
+                    {/* Saudação + Status */}
+                    <div className="lobby-header-row">
+                        <div>
+                            <h1
                                 style={{
-                                    padding: '10px 14px',
-                                    borderRadius: '8px',
-                                    background: 'rgba(15, 23, 42, 0.6)',
-                                    border: '1px solid rgba(255, 255, 255, 0.12)',
-                                    color: '#fff',
-                                    fontSize: '14px',
-                                    width: '130px'
+                                    fontSize: 'clamp(1.625rem, 3vw, 2.125rem)',
+                                    fontWeight: 800,
+                                    letterSpacing: '-0.025em',
+                                    color: 'var(--text-primary)',
+                                    marginBottom: '4px'
                                 }}
-                            />
-                            <button type="submit" className="btn-secondary" style={{ padding: '10px 16px', fontSize: '14px' }}>
-                                Entrar
+                            >
+                                Bom jogo, {usuario?.nome}.
+                            </h1>
+                            <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>
+                                Escolha uma mesa disponível para jogar ou crie sua própria sala privada.
+                            </p>
+                        </div>
+
+                        <span className="pill pill-success tabular-nums">
+                            <span className="status-dot" aria-hidden="true" />
+                            {salas.length} {salas.length === 1 ? 'sala ativa' : 'salas ativas'}
+                        </span>
+                    </div>
+
+                    {/* Banner Principal Royal Cobalt */}
+                    <section className="banner-brand lobby-banner" aria-label="Criar nova mesa">
+                        <div>
+                            <p
+                                style={{
+                                    fontSize: 'var(--text-xs)',
+                                    fontWeight: 800,
+                                    letterSpacing: '0.08em',
+                                    textTransform: 'uppercase',
+                                    color: 'var(--text-on-brand-muted)',
+                                    marginBottom: '6px'
+                                }}
+                            >
+                                PRONTO PARA JOGAR
+                            </p>
+                            <h2
+                                style={{
+                                    fontSize: 'clamp(1.375rem, 2.5vw, 1.875rem)',
+                                    fontWeight: 800,
+                                    color: 'var(--text-on-brand)',
+                                    marginBottom: '6px'
+                                }}
+                            >
+                                Sua mesa está esperando.
+                            </h2>
+                            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-on-brand-muted)', maxWidth: '54ch' }}>
+                                Entre em uma sala aberta ou abra uma nova mesa para convidar seus amigos para a próxima rodada.
+                            </p>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => setModalCriarAberto(true)}
+                            className="btn btn-white btn-lg"
+                        >
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M5 12h14" />
+                                <path d="M12 5v14" />
+                            </svg>
+                            <span>Criar nova sala</span>
+                        </button>
+                    </section>
+
+                    {erro && (
+                        <div className="alert-error" role="alert" style={{ marginBottom: 'var(--space-6)' }}>
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+                                <circle cx="12" cy="12" r="10" />
+                                <path d="M12 8v4" />
+                                <path d="M12 16h.01" />
+                            </svg>
+                            <span>{erro}</span>
+                        </div>
+                    )}
+
+                    {/* Barra Utilitária: Filtros e Entrada por ID */}
+                    <div className="lobby-toolbar">
+                        <div className="lobby-filter-group" role="group" aria-label="Filtrar mesas">
+                            <button
+                                type="button"
+                                onClick={() => setFiltro('todas')}
+                                className={`filter-pill tabular-nums ${filtro === 'todas' ? 'filter-pill-active' : ''}`}
+                                aria-pressed={filtro === 'todas'}
+                            >
+                                Todas as salas ({salas.length})
                             </button>
-                        </form>
+                            <button
+                                type="button"
+                                onClick={() => setFiltro('com_jogadores')}
+                                className={`filter-pill tabular-nums ${filtro === 'com_jogadores' ? 'filter-pill-active' : ''}`}
+                                aria-pressed={filtro === 'com_jogadores'}
+                            >
+                                Com jogadores ({salasComJogadores.length})
+                            </button>
+                        </div>
 
-                        <button onClick={() => setModalCriarAberto(true)} className="btn-gold" style={{ fontSize: '14px' }}>
-                            + Criar Nova Sala
-                        </button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+                            <form onSubmit={handleEntrarPorCodigo} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+                                <label htmlFor="codigo-sala-input" style={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0, 0, 0, 0)' }}>
+                                    Entrar pelo ID da mesa
+                                </label>
+                                <input
+                                    id="codigo-sala-input"
+                                    type="number"
+                                    min="1"
+                                    placeholder="ID da mesa..."
+                                    value={codigoEntrada}
+                                    onChange={(e) => setCodigoEntrada(e.target.value)}
+                                    className="field-input tabular-nums"
+                                    style={{ width: '140px', minHeight: '40px', padding: '8px 12px', fontSize: 'var(--text-sm)' }}
+                                />
+                                <button type="submit" className="btn btn-secondary btn-sm">
+                                    Entrar
+                                </button>
+                            </form>
+
+                            <button
+                                type="button"
+                                onClick={carregarSalas}
+                                disabled={buscando}
+                                className="btn btn-secondary btn-sm"
+                                aria-label="Atualizar lista de salas"
+                                title="Atualizar salas"
+                            >
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                                    <path d="M21 3v5h-5" />
+                                </svg>
+                                <span className="hide-mobile">Atualizar</span>
+                            </button>
+                        </div>
                     </div>
-                </div>
 
-                {/* Grade de Salas */}
-                {buscando ? (
-                    <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-muted)' }}>
-                        Buscando salas disponíveis no cassino...
-                    </div>
-                ) : salas.length === 0 ? (
-                    <div className="glass-panel" style={{ textAlign: 'center', padding: '60px 24px' }}>
-                        <div style={{ fontSize: '48px', marginBottom: '16px' }}>🎰</div>
-                        <h3 style={{ fontSize: '20px', fontWeight: '700', marginBottom: '8px', color: '#fff' }}>
-                            Nenhuma mesa aberta no momento
-                        </h3>
-                        <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginBottom: '24px' }}>
-                            Seja o pioneiro e abra uma nova mesa para convidar seus amigos!
-                        </p>
-                        <button onClick={() => setModalCriarAberto(true)} className="btn-gold">
-                            + Abrir Mesa Agora
-                        </button>
-                    </div>
-                ) : (
-                    <div style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-                        gap: '24px'
-                    }}>
-                        {salas.map((sala) => (
-                            <div key={sala.id} className="glass-gold-panel" style={{ padding: '24px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                                <div>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
-                                        <h3 style={{ fontSize: '18px', fontWeight: '700', color: '#fff' }}>
-                                            {sala.nome}
-                                        </h3>
-                                        <span style={{
-                                            padding: '4px 10px',
-                                            borderRadius: '20px',
-                                            background: 'rgba(230, 184, 74, 0.15)',
-                                            color: 'var(--gold-primary)',
-                                            fontSize: '12px',
-                                            fontWeight: '700'
-                                        }}>
-                                            Mesa #{sala.id}
-                                        </span>
-                                    </div>
-
-                                    <div style={{ color: 'var(--text-muted)', fontSize: '13px', marginBottom: '6px' }}>
-                                        Criada por: <strong style={{ color: '#fff' }}>{sala.criadorNome}</strong>
-                                    </div>
-                                    <div style={{ color: 'var(--text-muted)', fontSize: '13px', marginBottom: '20px' }}>
-                                        Jogadores na mesa: <strong style={{ color: 'var(--gold-primary)' }}>{sala.totalJogadores} ativo(s)</strong>
-                                    </div>
-                                </div>
-
-                                <Link
-                                    href={`/mesa/${sala.id}`}
-                                    className="btn-gold"
-                                    style={{ width: '100%', textAlign: 'center', padding: '12px', fontSize: '14px' }}
-                                >
-                                    Ocupar Cadeira na Mesa &rarr;
-                                </Link>
+                    {/* Grade de Salas */}
+                    {buscando ? (
+                        <div className="surface-card" style={{ textAlign: 'center', padding: 'var(--space-12) var(--space-6)', color: 'var(--text-secondary)' }}>
+                            Buscando salas disponíveis...
+                        </div>
+                    ) : salasFiltradas.length === 0 ? (
+                        <div className="surface-card" style={{ textAlign: 'center', padding: 'var(--space-12) var(--space-6)' }}>
+                            <div
+                                className="feature-icon-box"
+                                style={{ margin: '0 auto var(--space-4)' }}
+                            >
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <rect x="4" y="4" width="12" height="16" rx="2" />
+                                    <path d="M8 2h10a2 2 0 0 1 2 2v14" />
+                                </svg>
                             </div>
-                        ))}
-                    </div>
-                )}
+                            <h3 style={{ fontSize: 'var(--text-xl)', fontWeight: 700, color: 'var(--text-primary)', marginBottom: 'var(--space-2)' }}>
+                                {salas.length === 0 ? 'Nenhuma mesa aberta no momento' : 'Nenhuma sala com jogadores ativos'}
+                            </h3>
+                            <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginBottom: 'var(--space-6)' }}>
+                                {salas.length === 0
+                                    ? 'Abra uma nova mesa agora e convide outros participantes.'
+                                    : 'Veja todas as salas disponíveis ou crie uma nova mesa.'}
+                            </p>
+                            {salas.length === 0 ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setModalCriarAberto(true)}
+                                    className="btn btn-primary"
+                                >
+                                    Abrir mesa agora
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={() => setFiltro('todas')}
+                                    className="btn btn-secondary"
+                                >
+                                    Mostrar todas as salas
+                                </button>
+                            )}
+                        </div>
+                    ) : (
+                        <div className="rooms-grid">
+                            {salasFiltradas.map((sala) => {
+                                const totalAtivos = Number(sala.totalJogadores) || 0;
+                                const temJogadores = totalAtivos > 0;
+
+                                return (
+                                    <article key={sala.id} className="surface-card surface-card-interactive room-card">
+                                        <div>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-4)' }}>
+                                                <span className="pill pill-brand tabular-nums">
+                                                    Mesa #{sala.id}
+                                                </span>
+                                                <span className={`pill ${temJogadores ? 'pill-success' : 'pill-neutral'}`}>
+                                                    <span className="status-dot" aria-hidden="true" />
+                                                    {temJogadores ? 'Em jogo' : 'Aberta'}
+                                                </span>
+                                            </div>
+
+                                            <h3
+                                                style={{
+                                                    fontSize: 'var(--text-lg)',
+                                                    fontWeight: 700,
+                                                    color: 'var(--text-primary)',
+                                                    marginBottom: '6px'
+                                                }}
+                                            >
+                                                {sala.nome}
+                                            </h3>
+
+                                            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginBottom: 'var(--space-4)' }}>
+                                                Criada por <strong style={{ color: 'var(--text-primary)' }}>{sala.criadorNome}</strong>
+                                            </p>
+
+                                            <div
+                                                style={{
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'space-between',
+                                                    paddingTop: 'var(--space-3)',
+                                                    borderTop: '1px solid var(--border-subtle)',
+                                                    fontSize: 'var(--text-xs)',
+                                                    color: 'var(--text-muted)'
+                                                }}
+                                            >
+                                                <span>Jogadores ativos</span>
+                                                <strong className="tabular-nums" style={{ fontSize: 'var(--text-sm)', color: 'var(--text-primary)' }}>
+                                                    {totalAtivos}
+                                                </strong>
+                                            </div>
+                                        </div>
+
+                                        <Link
+                                            href={`/mesa/${sala.id}`}
+                                            className={`btn btn-full ${temJogadores ? 'btn-primary' : 'btn-soft'}`}
+                                        >
+                                            <span>Entrar na sala</span>
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                                <path d="M5 12h14" />
+                                                <path d="m12 5 7 7-7 7" />
+                                            </svg>
+                                        </Link>
+                                    </article>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
             </main>
+
+            <AppFooter />
 
             {/* Modal para Criar Nova Sala */}
             {modalCriarAberto && (
-                <div style={{
-                    position: 'fixed',
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    background: 'rgba(0, 0, 0, 0.75)',
-                    backdropFilter: 'blur(8px)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '24px',
-                    zIndex: 100
-                }}>
-                    <div className="glass-gold-panel" style={{ width: '100%', maxWidth: '440px', padding: '32px' }}>
-                        <h3 className="font-casino" style={{ fontSize: '22px', fontWeight: '800', color: '#fff', marginBottom: '8px' }}>
-                            Criar Nova Mesa
+                <div
+                    className="modal-backdrop"
+                    onClick={(e) => {
+                        if (e.target === e.currentTarget) {
+                            setModalCriarAberto(false);
+                        }
+                    }}
+                >
+                    <div
+                        className="modal-card"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="modal-criar-sala-titulo"
+                    >
+                        <h3
+                            id="modal-criar-sala-titulo"
+                            style={{
+                                fontSize: 'var(--text-2xl)',
+                                fontWeight: 800,
+                                color: 'var(--text-primary)',
+                                marginBottom: '6px'
+                            }}
+                        >
+                            Criar nova mesa
                         </h3>
-                        <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginBottom: '24px' }}>
-                            Defina o nome da sua mesa de Blackjack
+                        <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginBottom: 'var(--space-6)' }}>
+                            Defina o nome da sua sala de Blackjack para começar a rodada.
                         </p>
 
-                        <form onSubmit={handleCriarSala} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                            <div>
-                                <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: 'var(--text-muted)', marginBottom: '8px' }}>
-                                    NOME DA MESA
+                        <form onSubmit={handleCriarSala} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
+                            <div className="field-group">
+                                <label htmlFor="nova-sala-nome" className="field-label">
+                                    Nome da mesa
                                 </label>
                                 <input
+                                    id="nova-sala-nome"
                                     type="text"
                                     required
                                     autoFocus
-                                    placeholder="Ex: Mesa VIP dos Campeões"
+                                    placeholder="Ex: Azul 01"
                                     value={nomeNovaSala}
                                     onChange={(e) => setNomeNovaSala(e.target.value)}
-                                    style={{
-                                        width: '100%',
-                                        padding: '12px 16px',
-                                        borderRadius: '8px',
-                                        background: 'rgba(15, 23, 42, 0.6)',
-                                        border: '1px solid rgba(255, 255, 255, 0.12)',
-                                        color: '#fff',
-                                        fontSize: '15px'
-                                    }}
+                                    className="field-input"
                                 />
                             </div>
 
-                            <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '8px' }}>
+                            <div style={{ display: 'flex', gap: 'var(--space-3)', justifyContent: 'flex-end', marginTop: 'var(--space-2)' }}>
                                 <button
                                     type="button"
                                     onClick={() => setModalCriarAberto(false)}
-                                    className="btn-secondary"
+                                    className="btn btn-secondary"
                                 >
                                     Cancelar
                                 </button>
                                 <button
                                     type="submit"
                                     disabled={criando}
-                                    className="btn-gold"
+                                    className="btn btn-primary"
                                 >
-                                    {criando ? 'Criando...' : 'Abrir Mesa'}
+                                    {criando ? 'Criando...' : 'Abrir mesa'}
                                 </button>
                             </div>
                         </form>

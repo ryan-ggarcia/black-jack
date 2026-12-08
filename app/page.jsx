@@ -3,167 +3,154 @@
 import React from 'react';
 import Link from 'next/link';
 import { useAuth } from './context/AuthContext';
+import AppHeader from './components/AppHeader';
+import AppFooter from './components/AppFooter';
+import HeroCardsArt from './components/HeroCardsArt';
+
+const FEATURES = [
+    {
+        title: 'Multiplayer em tempo real',
+        description: 'Ações sincronizadas instantaneamente via WebSockets. Acompanhe apostas, turnos e jogadas de toda a mesa sem recarregar.',
+        icon: (
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+        )
+    },
+    {
+        title: 'Banca inicial garantida',
+        description: 'Todo participante começa com R$ 1.000 em fichas virtuais ao ocupar uma cadeira. Apostas simples a partir de R$ 10 por rodada.',
+        icon: (
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M14.8 9A2 2 0 0 0 13 8h-2a2 2 0 0 0 0 4h2a2 2 0 0 1 0 4h-2a2 2 0 0 1-1.8-1" />
+                <path d="M12 6v2" />
+                <path d="M12 16v2" />
+            </svg>
+        )
+    },
+    {
+        title: 'Crupiê autêntico (3:2)',
+        description: 'O dealer segue as regras oficiais: compra até 16 pontos, para com 17 ou mais e paga 3:2 no Blackjack natural.',
+        icon: (
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="4" y="4" width="12" height="16" rx="2" />
+                <path d="M8 2h10a2 2 0 0 1 2 2v14" />
+            </svg>
+        )
+    }
+];
 
 export default function Home() {
-    const { estaAutenticado, usuario } = useAuth();
+    const { estaAutenticado } = useAuth();
 
     return (
-        <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-            {/* Header / Navbar */}
-            <header style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                padding: '20px 48px',
-                borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-                background: 'rgba(9, 14, 18, 0.85)',
-                backdropFilter: 'blur(10px)',
-                position: 'sticky',
-                top: 0,
-                zIndex: 50
-            }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <div style={{
-                        width: '40px',
-                        height: '40px',
-                        borderRadius: '10px',
-                        background: 'linear-gradient(135deg, #e6b84a 0%, #b8860b 100%)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontWeight: '900',
-                        color: '#090e12',
-                        fontSize: '20px'
-                    }}>
-                        21
-                    </div>
-                    <span className="font-casino" style={{ fontSize: '24px', fontWeight: '800', color: '#fff' }}>
-                        FIPP<span style={{ color: 'var(--gold-primary)' }}>21</span>
-                    </span>
-                </div>
+        <div className="page-shell">
+            <AppHeader variant="public" activeRoute="home" />
 
-                <nav style={{ display: 'flex', alignItems: 'center', gap: '32px' }}>
-                    <Link href="/sobre" style={{ color: 'var(--text-muted)', fontWeight: '500', transition: 'color 0.2s' }}>
-                        Regras & Sobre
-                    </Link>
-                    {estaAutenticado ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                            <span style={{ color: 'var(--gold-primary)', fontWeight: '600' }}>
-                                Olá, {usuario?.nome}
-                            </span>
-                            <Link href="/lobby" className="btn-gold">
-                                Ir para o Lobby
-                            </Link>
+            <main style={{ flex: 1 }}>
+                <section className="hero-section">
+                    <div className="container-main hero-grid">
+                        <div>
+                            <span className="pill pill-brand">BLACKJACK MULTIPLAYER EM TEMPO REAL</span>
+
+                            <h1 className="hero-title">
+                                Desafie a mesa. Alcance os{' '}
+                                <span className="hero-title-accent">21 pontos.</span>
+                            </h1>
+
+                            <p className="hero-subtitle">
+                                Participe de salas exclusivas com outros jogadores em tempo real.
+                                Decida entre <strong style={{ color: 'var(--text-primary)' }}>Hit</strong> e{' '}
+                                <strong style={{ color: 'var(--text-primary)' }}>Stand</strong> com ritmo claro,
+                                regras oficiais de cassino e pagamento <strong style={{ color: 'var(--text-primary)' }}>3:2</strong> no Blackjack natural.
+                            </p>
+
+                            <div className="hero-actions">
+                                {estaAutenticado ? (
+                                    <>
+                                        <Link href="/lobby" className="btn btn-primary btn-lg">
+                                            Acessar o Lobby de Mesas
+                                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                                <path d="M5 12h14" />
+                                                <path d="m12 5 7 7-7 7" />
+                                            </svg>
+                                        </Link>
+                                        <Link href="/sobre" className="btn btn-secondary btn-lg">
+                                            Conhecer as regras
+                                        </Link>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Link href="/cadastro" className="btn btn-primary btn-lg">
+                                            Começar com R$ 1.000
+                                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                                <path d="M5 12h14" />
+                                                <path d="m12 5 7 7-7 7" />
+                                            </svg>
+                                        </Link>
+                                        <Link href="/sobre" className="btn btn-secondary btn-lg">
+                                            Conhecer as regras
+                                        </Link>
+                                    </>
+                                )}
+                            </div>
                         </div>
-                    ) : (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                            <Link href="/login" className="btn-secondary">
-                                Entrar
-                            </Link>
-                            <Link href="/cadastro" className="btn-gold">
-                                Cadastrar-se
-                            </Link>
+
+                        <div className="hero-visual-panel">
+                            <HeroCardsArt />
+                            <div style={{ textAlign: 'center' }}>
+                                <div
+                                    style={{
+                                        fontWeight: 800,
+                                        fontSize: 'var(--text-base)',
+                                        color: 'var(--text-auth-hero-title)',
+                                        marginBottom: '6px'
+                                    }}
+                                >
+                                    Blackjack Natural paga 3:2
+                                </div>
+                                <div
+                                    style={{
+                                        fontSize: 'var(--text-sm)',
+                                        color: 'var(--text-auth-hero-body)'
+                                    }}
+                                >
+                                    Crupiê compra até 16 e para com 17+ &bull; Apostas a partir de R${'\u00A0'}10
+                                </div>
+                            </div>
                         </div>
-                    )}
-                </nav>
-            </header>
-
-            {/* Hero Section */}
-            <main style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '60px 24px', textAlign: 'center' }}>
-                <div style={{
-                    display: 'inline-block',
-                    padding: '8px 20px',
-                    borderRadius: '50px',
-                    background: 'rgba(230, 184, 74, 0.1)',
-                    border: '1px solid var(--gold-border)',
-                    color: 'var(--gold-primary)',
-                    fontSize: '14px',
-                    fontWeight: '700',
-                    marginBottom: '28px',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.1em'
-                }}>
-                    A Experiência Definitiva de 21 Multiplayer
-                </div>
-
-                <h1 className="font-casino" style={{ fontSize: 'clamp(2.5rem, 6vw, 4.5rem)', fontWeight: '900', lineHeight: 1.1, maxWidth: '900px', marginBottom: '24px' }}>
-                    Desafie a Mesa. Supere o Crupiê.<br />
-                    <span style={{
-                        background: 'linear-gradient(135deg, #f5d77f 0%, #e6b84a 50%, #b8860b 100%)',
-                        WebkitBackgroundClip: 'text',
-                        WebkitTextFillColor: 'transparent'
-                    }}>
-                        Alcance os 21 Pontos.
-                    </span>
-                </h1>
-
-                <p style={{ fontSize: '18px', color: 'var(--text-muted)', maxWidth: '640px', lineHeight: 1.6, marginBottom: '40px' }}>
-                    Participe de salas de Blackjack em tempo real com amigos e outros jogadores.
-                    Tome decisões estratégicas de <strong style={{ color: '#fff' }}>Hit</strong> e <strong style={{ color: '#fff' }}>Stand</strong> com regras fiéis de cassino e receba pagamentos 3:2 no Blackjack natural.
-                </p>
-
-                <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap', justifyContent: 'center', marginBottom: '64px' }}>
-                    {estaAutenticado ? (
-                        <Link href="/lobby" className="btn-gold" style={{ padding: '16px 36px', fontSize: '18px' }}>
-                            Acessar o Lobby de Mesas &rarr;
-                        </Link>
-                    ) : (
-                        <>
-                            <Link href="/cadastro" className="btn-gold" style={{ padding: '16px 36px', fontSize: '18px' }}>
-                                Começar a Jogar com R$ 1.000 &rarr;
-                            </Link>
-                            <Link href="/sobre" className="btn-secondary" style={{ padding: '16px 32px', fontSize: '18px' }}>
-                                Conhecer as Regras
-                            </Link>
-                        </>
-                    )}
-                </div>
-
-                {/* Cards de Recursos / Destaques */}
-                <div style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-                    gap: '24px',
-                    maxWidth: '1100px',
-                    width: '100%',
-                    textAlign: 'left'
-                }}>
-                    <div className="glass-panel" style={{ padding: '32px' }}>
-                        <div style={{ fontSize: '32px', marginBottom: '16px' }}>♠️</div>
-                        <h3 style={{ fontSize: '20px', fontWeight: '700', marginBottom: '8px', color: '#fff' }}>Multiplayer em Tempo Real</h3>
-                        <p style={{ color: 'var(--text-muted)', fontSize: '14px', lineHeight: 1.6 }}>
-                            Ações sincronizadas instantaneamente via WebSockets. Acompanhe as apostas e jogadas de todos os participantes na mesa.
-                        </p>
                     </div>
+                </section>
 
-                    <div className="glass-panel" style={{ padding: '32px' }}>
-                        <div style={{ fontSize: '32px', marginBottom: '16px' }}>💰</div>
-                        <h3 style={{ fontSize: '20px', fontWeight: '700', marginBottom: '8px', color: '#fff' }}>Banca Inicial Garantida</h3>
-                        <p style={{ color: 'var(--text-muted)', fontSize: '14px', lineHeight: 1.6 }}>
-                            Todo novo participante recebe saldo virtual de R$ 1.000 ao entrar na mesa. Apostas a partir de R$ 10 por rodada.
-                        </p>
+                <section aria-label="Destaques da plataforma">
+                    <div className="container-main features-grid">
+                        {FEATURES.map((feature) => (
+                            <article key={feature.title} className="surface-card" style={{ padding: 'var(--space-8)' }}>
+                                <div className="feature-icon-box">{feature.icon}</div>
+                                <h2
+                                    style={{
+                                        fontSize: 'var(--text-lg)',
+                                        fontWeight: 700,
+                                        color: 'var(--text-primary)',
+                                        marginBottom: 'var(--space-2)'
+                                    }}
+                                >
+                                    {feature.title}
+                                </h2>
+                                <p style={{ fontSize: 'var(--text-sm)', lineHeight: 1.65, color: 'var(--text-secondary)' }}>
+                                    {feature.description}
+                                </p>
+                            </article>
+                        ))}
                     </div>
-
-                    <div className="glass-panel" style={{ padding: '32px' }}>
-                        <div style={{ fontSize: '32px', marginBottom: '16px' }}>🃏</div>
-                        <h3 style={{ fontSize: '20px', fontWeight: '700', marginBottom: '8px', color: '#fff' }}>Crupiê Autêntico</h3>
-                        <p style={{ color: 'var(--text-muted)', fontSize: '14px', lineHeight: 1.6 }}>
-                            O dealer joga rigorosamente pelas regras oficiais: compra obrigatoriamente até 16 pontos e para com 17 ou mais.
-                        </p>
-                    </div>
-                </div>
+                </section>
             </main>
 
-            {/* Footer */}
-            <footer style={{
-                padding: '30px 48px',
-                textAlign: 'center',
-                borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-                color: 'var(--text-muted)',
-                fontSize: '14px'
-            }}>
-                <p>FIPP21 &bull; Projeto de Blackjack Multiplayer &bull; Desenvolvido com Node.js, Express, Socket.IO e Next.js</p>
-            </footer>
+            <AppFooter />
         </div>
     );
 }

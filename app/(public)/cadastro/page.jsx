@@ -4,12 +4,14 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../../context/AuthContext';
+import AuthSplitShell from '../../components/AuthSplitShell';
 
 export default function CadastroPage() {
     const [nome, setNome] = useState('');
     const [email, setEmail] = useState('');
     const [senha, setSenha] = useState('');
     const [confirmarSenha, setConfirmarSenha] = useState('');
+    const [mostrarSenha, setMostrarSenha] = useState(false);
     const [erro, setErro] = useState('');
     const [submetendo, setSubmetendo] = useState(false);
     const { registrar } = useAuth();
@@ -42,162 +44,142 @@ export default function CadastroPage() {
     };
 
     return (
-        <div style={{
-            minHeight: '100vh',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '24px',
-            background: 'radial-gradient(circle at center, #112217 0%, #090e12 100%)'
-        }}>
-            <div className="glass-gold-panel" style={{ width: '100%', maxWidth: '460px', padding: '40px' }}>
-                <div style={{ textAlign: 'center', marginBottom: '32px' }}>
-                    <Link href="/" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
-                        <div style={{
-                            width: '36px',
-                            height: '36px',
-                            borderRadius: '8px',
-                            background: 'linear-gradient(135deg, #e6b84a 0%, #b8860b 100%)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontWeight: '900',
-                            color: '#090e12',
-                            fontSize: '18px'
-                        }}>
-                            21
-                        </div>
-                        <span className="font-casino" style={{ fontSize: '22px', fontWeight: '800', color: '#fff' }}>
-                            FIPP<span style={{ color: 'var(--gold-primary)' }}>21</span>
-                        </span>
-                    </Link>
-                    <h2 style={{ fontSize: '24px', fontWeight: '700', color: '#fff' }}>Criar Nova Conta</h2>
-                    <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginTop: '6px' }}>
-                        Receba R$ 1.000 em fichas virtuais ao entrar em qualquer mesa
-                    </p>
+        <AuthSplitShell
+            heroEyebrow="CADASTRO GRATUITO"
+            heroTitle="Comece com R$ 1.000 em fichas."
+            heroDescription="Crie sua conta em segundos e entre nas mesas de Blackjack em tempo real."
+            heroBullets={[
+                'Mesas multiplayer sincronizadas em tempo real',
+                'Pagamento 3:2 no Blackjack natural',
+                'Fichas virtuais gratuitas, sem dinheiro real'
+            ]}
+            heroFooterText="FIPP21 • Clube de 21 • Acesso imediato ao lobby"
+            headerAction={
+                <Link href="/login" className="btn btn-secondary btn-sm">
+                    Entrar
+                </Link>
+            }
+        >
+            <div style={{ marginBottom: 'var(--space-6)' }}>
+                <p className="eyebrow" style={{ marginBottom: 'var(--space-2)' }}>NOVA CONTA</p>
+                <h2
+                    style={{
+                        fontSize: 'var(--text-3xl)',
+                        fontWeight: 800,
+                        letterSpacing: '-0.025em',
+                        color: 'var(--text-primary)',
+                        marginBottom: '6px'
+                    }}
+                >
+                    Criar conta.
+                </h2>
+                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>
+                    Preencha seus dados para começar a jogar.
+                </p>
+            </div>
+
+            {erro && (
+                <div className="alert-error" role="alert" style={{ marginBottom: 'var(--space-5)' }}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+                        <circle cx="12" cy="12" r="10" />
+                        <path d="M12 8v4" />
+                        <path d="M12 16h.01" />
+                    </svg>
+                    <span>{erro}</span>
+                </div>
+            )}
+
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+                <div className="field-group">
+                    <label htmlFor="cad-nome" className="field-label">Nome completo ou apelido</label>
+                    <input
+                        id="cad-nome"
+                        type="text"
+                        autoComplete="name"
+                        required
+                        value={nome}
+                        onChange={(e) => setNome(e.target.value)}
+                        placeholder="Ex: Lucas"
+                        className="field-input"
+                    />
                 </div>
 
-                {erro && (
-                    <div style={{
-                        padding: '12px 16px',
-                        borderRadius: '8px',
-                        background: 'rgba(239, 68, 68, 0.15)',
-                        border: '1px solid rgba(239, 68, 68, 0.3)',
-                        color: '#f87171',
-                        fontSize: '14px',
-                        marginBottom: '20px'
-                    }}>
-                        {erro}
-                    </div>
-                )}
+                <div className="field-group">
+                    <label htmlFor="cad-email" className="field-label">E-mail</label>
+                    <input
+                        id="cad-email"
+                        type="email"
+                        autoComplete="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="seu@email.com"
+                        className="field-input"
+                    />
+                </div>
 
-                <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-                    <div>
-                        <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: 'var(--text-muted)', marginBottom: '8px' }}>
-                            NOME COMPLETO OU APELIDO
-                        </label>
+                <div className="field-group">
+                    <label htmlFor="cad-senha" className="field-label">Senha (mínimo 6 caracteres)</label>
+                    <div className="field-input-wrap">
                         <input
-                            type="text"
-                            required
-                            value={nome}
-                            onChange={(e) => setNome(e.target.value)}
-                            placeholder="Ex: Alexandre"
-                            style={{
-                                width: '100%',
-                                padding: '12px 16px',
-                                borderRadius: '8px',
-                                background: 'rgba(15, 23, 42, 0.6)',
-                                border: '1px solid rgba(255, 255, 255, 0.12)',
-                                color: '#fff',
-                                fontSize: '15px'
-                            }}
-                        />
-                    </div>
-
-                    <div>
-                        <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: 'var(--text-muted)', marginBottom: '8px' }}>
-                            E-MAIL
-                        </label>
-                        <input
-                            type="email"
-                            required
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            placeholder="seu@email.com"
-                            style={{
-                                width: '100%',
-                                padding: '12px 16px',
-                                borderRadius: '8px',
-                                background: 'rgba(15, 23, 42, 0.6)',
-                                border: '1px solid rgba(255, 255, 255, 0.12)',
-                                color: '#fff',
-                                fontSize: '15px'
-                            }}
-                        />
-                    </div>
-
-                    <div>
-                        <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: 'var(--text-muted)', marginBottom: '8px' }}>
-                            SENHA (MÍNIMO 6 CARACTERES)
-                        </label>
-                        <input
-                            type="password"
+                            id="cad-senha"
+                            type={mostrarSenha ? 'text' : 'password'}
+                            autoComplete="new-password"
                             required
                             minLength={6}
                             value={senha}
                             onChange={(e) => setSenha(e.target.value)}
                             placeholder="••••••••"
-                            style={{
-                                width: '100%',
-                                padding: '12px 16px',
-                                borderRadius: '8px',
-                                background: 'rgba(15, 23, 42, 0.6)',
-                                border: '1px solid rgba(255, 255, 255, 0.12)',
-                                color: '#fff',
-                                fontSize: '15px'
-                            }}
+                            className="field-input field-input-has-action"
                         />
+                        <button
+                            type="button"
+                            onClick={() => setMostrarSenha((prev) => !prev)}
+                            className="field-input-action"
+                            aria-pressed={mostrarSenha}
+                            aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                        >
+                            {mostrarSenha ? 'Ocultar' : 'Mostrar'}
+                        </button>
                     </div>
-
-                    <div>
-                        <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: 'var(--text-muted)', marginBottom: '8px' }}>
-                            CONFIRMAR SENHA
-                        </label>
-                        <input
-                            type="password"
-                            required
-                            value={confirmarSenha}
-                            onChange={(e) => setConfirmarSenha(e.target.value)}
-                            placeholder="••••••••"
-                            style={{
-                                width: '100%',
-                                padding: '12px 16px',
-                                borderRadius: '8px',
-                                background: 'rgba(15, 23, 42, 0.6)',
-                                border: '1px solid rgba(255, 255, 255, 0.12)',
-                                color: '#fff',
-                                fontSize: '15px'
-                            }}
-                        />
-                    </div>
-
-                    <button
-                        type="submit"
-                        disabled={submetendo}
-                        className="btn-gold"
-                        style={{ width: '100%', padding: '14px', fontSize: '16px', marginTop: '10px' }}
-                    >
-                        {submetendo ? 'Criando Conta...' : 'Cadastrar e Jogar'}
-                    </button>
-                </form>
-
-                <div style={{ textAlign: 'center', marginTop: '24px', fontSize: '14px', color: 'var(--text-muted)' }}>
-                    Já possui cadastro?{' '}
-                    <Link href="/login" style={{ color: 'var(--gold-primary)', fontWeight: '600' }}>
-                        Faça login aqui
-                    </Link>
                 </div>
-            </div>
-        </div>
+
+                <div className="field-group">
+                    <label htmlFor="cad-confirmar-senha" className="field-label">Confirmar senha</label>
+                    <input
+                        id="cad-confirmar-senha"
+                        type={mostrarSenha ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        required
+                        value={confirmarSenha}
+                        onChange={(e) => setConfirmarSenha(e.target.value)}
+                        placeholder="••••••••"
+                        className="field-input"
+                    />
+                </div>
+
+                <button
+                    type="submit"
+                    disabled={submetendo}
+                    className="btn btn-primary btn-lg btn-full"
+                    style={{ marginTop: 'var(--space-2)' }}
+                >
+                    <span>{submetendo ? 'Criando conta...' : 'Criar conta e jogar'}</span>
+                    {!submetendo && (
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M5 12h14" />
+                            <path d="m12 5 7 7-7 7" />
+                        </svg>
+                    )}
+                </button>
+            </form>
+
+            <p style={{ textAlign: 'center', marginTop: 'var(--space-6)', fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>
+                Já possui cadastro?{' '}
+                <Link href="/login" style={{ color: 'var(--color-primary-soft-fg)', fontWeight: 700 }}>
+                    Faça login
+                </Link>
+            </p>
+        </AuthSplitShell>
     );
 }
