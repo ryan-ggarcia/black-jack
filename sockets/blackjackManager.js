@@ -2020,6 +2020,7 @@ export default class BlackjackManager {
             deadlineMs: estado.faseExpiraEm,
             maxRodadas: metaSala.maxRodadas,
             rodadasRealizadas: metaSala.rodadasRealizadas,
+            maxJogadores: metaSala.maxJogadores,
             limiteRodadasAtingido: metaSala.limiteRodadasAtingido,
             dealer: {
                 cartas: cartasDealer,

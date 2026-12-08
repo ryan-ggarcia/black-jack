@@ -10,7 +10,11 @@ const SALAS_META_FILE = path.join(DATA_DIR, 'salas-meta.json');
 
 export const MAX_RODADAS_MIN = 1;
 export const MAX_RODADAS_MAX = 50;
+export const MAX_JOGADORES_MIN = 1;
+export const MAX_JOGADORES_MAX = 12;
+export const MAX_JOGADORES_PADRAO = 12;
 const MSG_MAX_RODADAS_INVALIDO = 'O limite de rodadas deve ser um número inteiro entre 1 e 50, ou vazio para ilimitado.';
+const MSG_MAX_JOGADORES_INVALIDO = 'O limite de jogadores deve ser um número inteiro entre 1 e 12.';
 
 const salasMem = new Map();
 const salasDisk = new Map();
@@ -28,7 +32,7 @@ function normalizarSalId(salId) {
 
 function normalizarMetaRegistro(raw) {
     if (!raw || typeof raw !== 'object') {
-        return { maxRodadas: null, rodadasRealizadas: 0 };
+        return { maxRodadas: null, rodadasRealizadas: 0, maxJogadores: MAX_JOGADORES_PADRAO };
     }
 
     let maxRodadas = null;
@@ -39,10 +43,19 @@ function normalizarMetaRegistro(raw) {
         }
     }
 
+    let maxJogadores = MAX_JOGADORES_PADRAO;
+    if (raw.maxJogadores !== null && raw.maxJogadores !== undefined) {
+        const numJog = Number(raw.maxJogadores);
+        if (Number.isInteger(numJog) && numJog >= MAX_JOGADORES_MIN && numJog <= MAX_JOGADORES_MAX) {
+            maxJogadores = numJog;
+        }
+    }
+
     const realizadas = Math.floor(Number(raw.rodadasRealizadas || 0));
     return {
         maxRodadas,
-        rodadasRealizadas: Number.isFinite(realizadas) && realizadas >= 0 ? realizadas : 0
+        rodadasRealizadas: Number.isFinite(realizadas) && realizadas >= 0 ? realizadas : 0,
+        maxJogadores
     };
 }
 
@@ -95,10 +108,12 @@ function persistirStoreSeNecessario() {
 function montarResposta(reg) {
     const maxRodadas = reg ? reg.maxRodadas : null;
     const rodadasRealizadas = reg ? reg.rodadasRealizadas : 0;
+    const maxJogadores = reg && reg.maxJogadores ? reg.maxJogadores : MAX_JOGADORES_PADRAO;
     const limiteRodadasAtingido = Boolean(maxRodadas !== null && rodadasRealizadas >= maxRodadas);
     return {
         maxRodadas,
         rodadasRealizadas,
+        maxJogadores,
         limiteRodadasAtingido
     };
 }
@@ -142,20 +157,55 @@ export default class SalaMetaService {
         throw criarErroValidacao(MSG_MAX_RODADAS_INVALIDO);
     }
 
-    static definirConfigSala(salId, maxRodadas = null) {
+    static validarMaxJogadores(valor) {
+        if (valor === undefined || valor === null) {
+            return MAX_JOGADORES_PADRAO;
+        }
+
+        if (typeof valor === 'string') {
+            const trimmed = valor.trim();
+            if (trimmed === '') {
+                return MAX_JOGADORES_PADRAO;
+            }
+            const num = Number(trimmed);
+            if (!Number.isInteger(num) || num < MAX_JOGADORES_MIN || num > MAX_JOGADORES_MAX) {
+                throw criarErroValidacao(MSG_MAX_JOGADORES_INVALIDO);
+            }
+            return num;
+        }
+
+        if (typeof valor === 'number') {
+            if (!Number.isInteger(valor) || valor < MAX_JOGADORES_MIN || valor > MAX_JOGADORES_MAX) {
+                throw criarErroValidacao(MSG_MAX_JOGADORES_INVALIDO);
+            }
+            return valor;
+        }
+
+        throw criarErroValidacao(MSG_MAX_JOGADORES_INVALIDO);
+    }
+
+    static definirConfigSala(salId, configOuMaxRodadas = null, maxJogadoresArg = undefined) {
         const id = normalizarSalId(salId);
         if (!id) {
             throw criarErroValidacao('Identificador de sala inválido.');
         }
 
-        const valorBruto =
-            maxRodadas && typeof maxRodadas === 'object' && !Array.isArray(maxRodadas) && 'maxRodadas' in maxRodadas
-                ? maxRodadas.maxRodadas
-                : maxRodadas;
+        const isObj =
+            configOuMaxRodadas &&
+            typeof configOuMaxRodadas === 'object' &&
+            !Array.isArray(configOuMaxRodadas);
 
-        const limite = this.validarMaxRodadas(valorBruto);
+        const rawMaxRodadas = isObj ? configOuMaxRodadas.maxRodadas : configOuMaxRodadas;
+        const rawMaxJogadores = isObj ? configOuMaxRodadas.maxJogadores : maxJogadoresArg;
+
+        const limiteRodadas = this.validarMaxRodadas(rawMaxRodadas);
+        const limiteJogadores = this.validarMaxJogadores(rawMaxJogadores);
         const store = garantirStoreCarregado();
-        const reg = { maxRodadas: limite, rodadasRealizadas: 0 };
+        const reg = {
+            maxRodadas: limiteRodadas,
+            rodadasRealizadas: 0,
+            maxJogadores: limiteJogadores
+        };
         store.set(id, reg);
         persistirStoreSeNecessario();
         return montarResposta(reg);
@@ -176,7 +226,11 @@ export default class SalaMetaService {
             return montarResposta(null);
         }
         const store = garantirStoreCarregado();
-        const atual = store.get(id) || { maxRodadas: null, rodadasRealizadas: 0 };
+        const atual = store.get(id) || {
+            maxRodadas: null,
+            rodadasRealizadas: 0,
+            maxJogadores: MAX_JOGADORES_PADRAO
+        };
         atual.rodadasRealizadas = Number(atual.rodadasRealizadas || 0) + 1;
         store.set(id, atual);
         persistirStoreSeNecessario();

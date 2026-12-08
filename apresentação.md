@@ -2,7 +2,7 @@
 
 > **Projeto:** FIPP21 — Plataforma Multiplayer de Blackjack (21) em Tempo Real  
 > **Stack:** Next.js 16 + React 19 (Front-end) · Node.js + Express + Socket.IO v4 (Back-end) · MySQL 8 (Banco de Dados) · Deck of Cards API + Fallback Fisher-Yates  
-> **Qualidade:** 64 testes automatizados aprovados em 15 suítes (`npm run test:security`, 100% em memória)  
+> **Qualidade:** 68 testes automatizados aprovados em 16 suítes (`npm run test:security`, 100% em memória)  
 > **Tempo total sugerido de apresentação:** 15 a 20 minutos (~3 a 4 minutos por integrante)
 
 ---
@@ -16,7 +16,7 @@
    - [Parte 2 — Gestão de Salas, Aba "Minhas salas", Limite de Rodadas & Expiração 12h](#parte-2--integrante-2-gestão-de-salas-aba-minhas-salas-limite-de-rodadas--expiração-12h)
    - [Parte 3 — Motor Multiplayer (Socket.IO), Máquina de Estados & Regras do 21](#parte-3--integrante-3-motor-multiplayer-socketio-máquina-de-estados--regras-do-21)
    - [Parte 4 — Design System, Nova Mesa de Jogo & Economia de Fichas (/fichas)](#parte-4--integrante-4-design-system-nova-mesa-de-jogo--economia-de-fichas-fichas)
-   - [Parte 5 — Testes Automatizados (64/64), Auditoria de Segurança & Fechamento](#parte-5--integrante-5-testes-automatizados-6464-auditoria-de-segurança--fechamento)
+   - [Parte 5 — Testes Automatizados (68/68), Auditoria de Segurança & Fechamento](#parte-5--integrante-5-testes-automatizados-6868-auditoria-de-segurança--fechamento)
 4. [Checklist de Preparação antes de Apresentar](#4-checklist-de-preparação-antes-de-apresentar)
 5. [Perguntas Frequentes da Banca & Respostas Prontas](#5-perguntas-frequentes-da-banca--respostas-prontas)
 
@@ -80,7 +80,7 @@ flowchart LR
 - **Compatibilidade total com `banco.sql`:** o sistema utiliza integralmente as 7 tabelas oficiais (`tb_usuario`, `tb_sala`, `tb_participante`, `tb_rodada`, `tb_aposta`, `tb_turno`, `tb_carta`), sem exigir `ALTER TABLE` no banco compartilhado. Metadados complementares (`maxRodadas` e economia) são persistidos atomicamente em `data/salas-meta.json` e `data/economia.json`.
 - **Saldo inicial na sala:** todo participante começa com **`R$ 1.000,00`** (ou mais, caso tenha fichas acumuladas na carteira/economia).
 - **Aba `"Minhas salas"` (`GET /api/salas/minhas`):** permite ao criador ver exclusivamente as salas abertas por ele, acompanhando em tempo real quem está **`Jogando agora`** (ativo e conectado via Socket.IO), **`Ausente`** (ativo no banco mas sem socket conectado) ou **`Saiu`** (`par_dtsaida` preenchido), além do progresso de rodadas.
-- **Limite de rodadas na criação da sala (`SalaMetaService`):** ao criar uma mesa, o usuário pode deixar **Ilimitada** (`null`) ou definir um limite inteiro entre **`1` e `50`** rodadas. Ao encerrar a última rodada configurada, a mesa exibe o resumo final com aviso de limite atingido, emite `sala_encerrada` (`motivo: 'limite_rodadas'`) após 5 segundos e fecha a sala automaticamente.
+- **Limite de rodadas e de jogadores na criação da sala (`SalaMetaService`):** ao criar uma mesa, o usuário pode deixar **Ilimitada** (`null`) ou definir um limite inteiro entre **`1` e `50`** rodadas, e também delimitar a capacidade da sala entre **`1` e `12` jogadores** (padrão máximo de `12`). Salas lotadas bloqueiam novos entrantes tanto na API REST (`HTTP 409`) quanto no WebSocket (`motivo: 'sala_lotada'`), exibindo o indicador `Lotada` no Lobby (mantendo reentrada liberada para quem já está ativo na mesa). Ao encerrar a última rodada configurada, a mesa exibe o resumo final com aviso de limite atingido, emite `sala_encerrada` (`motivo: 'limite_rodadas'`) após 5 segundos e fecha a sala automaticamente.
 - **Expiração automática por inatividade (`SalaExpirationService`):** uma sala pode ficar aberta por no máximo **12 horas sem movimentação** (entrada/saída, apostas, jogadas ou rodadas com aposta). Uma varredura roda na inicialização do servidor, periodicamente a cada 5 minutos e sob demanda ao listar/acessar salas; salas inativas `>= 12h` emitem `sala_encerrada`, limpam timers em memória e são removidas respeitando todas as chaves estrangeiras.
 
 ### 2.3 Regras do Jogo 21 (Blackjack Multiplayer)
@@ -154,11 +154,11 @@ flowchart LR
 #### O que explicar
 1. **Filtros e navegação no Lobby (`app/(private)/lobby/page.jsx`):** abas `Todas as salas`, `Com jogadores` e a nova aba **`Minhas salas`**, além de entrada rápida por ID da mesa.
 2. **Aba `"Minhas salas"` (`GET /api/salas/minhas`):** explicar como `SalaController.listarMinhas` consulta as salas criadas pelo usuário no MySQL e cruza com as conexões vivas do Socket.IO (`io.in('sala_X').fetchSockets()`) para exibir quem está **`Jogando agora`**, **`Ausente`** ou **`Saiu`**.
-3. **Limite configurável de rodadas (`services/salaMetaService.js`):** explicar que durante a criação da mesa o criador define se ela será **Ilimitada** ou de **`1` a `50` rodadas** (persistido atomicamente em `data/salas-meta.json` sem mexer em `banco.sql`). Ao concluir a última rodada, a sala encerra automaticamente (`motivo: 'limite_rodadas'`).
+3. **Limite configurável de rodadas e jogadores (`services/salaMetaService.js`):** explicar que durante a criação da mesa o criador define o limite de rodadas (**Ilimitada** ou **`1` a `50`**) e o limite de jogadores (**`1` a `12`**, máximo de 12 por sala), tudo persistido atomicamente em `data/salas-meta.json` sem mexer em `banco.sql`. Ao atingir a lotação máxima, novos jogadores recebem bloqueio `HTTP 409`/WebSocket; ao concluir a última rodada, a sala encerra automaticamente (`motivo: 'limite_rodadas'`).
 4. **Expiração automática em 12 horas (`services/salaExpirationService.js` + `SalaRepository.listarInativas`):** explicar que salas sem movimentação real por 12 horas são fechadas e removidas automaticamente (varredura no startup, a cada 5 minutos e sob demanda), evitando salas abandonadas acumulando no banco.
 
 #### Demonstração ao vivo (1 min)
-- No `/lobby`, clicar em **"Criar nova sala"**, dar um nome (ex.: `"Mesa Apresentação"`), escolher um limite (ex.: `5` rodadas) e criar.
+- No `/lobby`, clicar em **"Criar nova sala"**, dar um nome (ex.: `"Mesa Apresentação"`), escolher um limite de rodadas (ex.: `5`) e um limite de jogadores (ex.: `4` de até `12`) e criar.
 - Voltar ao `/lobby` em outra aba, clicar na aba **`Minhas salas`** e mostrar o card exibindo o limite de rodadas (`0 / 5`), o criador e a lista de participantes com status **`Jogando agora`** vs **`Ausente`**.
 
 #### Passagem de bastão
@@ -217,18 +217,18 @@ flowchart LR
 
 ---
 
-### Parte 5 — Integrante 5: Testes Automatizados (`64/64`), Auditoria de Segurança & Fechamento
+### Parte 5 — Integrante 5: Testes Automatizados (`68/68`), Auditoria de Segurança & Fechamento
 **Duração sugerida:** ~3 minutos  
 **Foco:** Provar solidez de engenharia, rodar testes ao vivo e conduzir o encerramento / perguntas da banca.
 
 #### O que explicar
 1. **Estratégia de Testes (`NODE_ENV=test` + `tests/mockPool.js`):**
    - Toda a suíte roda **100% em memória** em menos de 1 segundo, sem depender nem sujar o banco MySQL de produção.
-2. **Os 4 pilares cobertos pelos 64 testes (15 suítes em `tests/*.test.js`):**
+2. **Os 4 pilares cobertos pelos 68 testes (16 suítes em `tests/*.test.js`):**
    - **Segurança REST & Auth (`pentest_rest_jwt_sqli.test.js`):** bloqueio sem token, JWT forjado, `alg: none`, token expirado, `scrypt` + `timingSafeEqual` e resistência a **SQL Injection** em todos os repositórios.
    - **Integridade Financeira & Concorrência (`pentest_financial_concurrency.test.js`):** rejeição de apostas inválidas/negativas/acima do saldo, prevenção de saldo negativo sob concorrência (`WHERE par_saldo >= ?`) e bloqueio de aposta duplicada (*double-spend*).
    - **Motor de Jogo, Turnos & Regras (`pentest_state_machine_turns.test.js`, `blackjack_gameplay_audit.test.js`):** proteção da carta oculta do Dealer, bloqueio de ações fora do turno, correção de entrada dupla StrictMode, teto anti-loop do Dealer, `Dobrar (Double Down)`, pagamentos 3:2 vs 21 de 3+ cartas e desconexão multi-aba.
-   - **Novas Regras de Negócio (`lobby_economy_features.test.js`, `salas_iteracao1.test.js`, `economia_iteracao1.test.js`, `socket_rodadas_moeda21.test.js`):** aba `"Minhas salas"`, limite de rodadas (`1..50`) com encerramento automático, ganho de Moeda 21 deduplicado, compra de pacotes e cooldown real de 12h para resgate de `+400` fichas.
+   - **Novas Regras de Negócio (`lobby_economy_features.test.js`, `salas_iteracao1.test.js`, `sala_limite_jogadores.test.js`, `economia_iteracao1.test.js`, `socket_rodadas_moeda21.test.js`):** aba `"Minhas salas"`, limite de rodadas (`1..50`) com encerramento automático, limite de jogadores por sala (`1..12` com bloqueio REST 409 e Socket.IO), ganho de Moeda 21 deduplicado, compra de pacotes e cooldown real de 12h para resgate de `+400` fichas.
 3. **Encerramento:** resumir o diferencial do grupo — um sistema completo que cumpre 100% das competências funcionais e tecnológicas (Next/React, Node/Express, MySQL, JWT, Swagger, WebSocket) somadas a uma UX moderna com temas Claro/Escuro, economia gamificada e cobertura automatizada de segurança.
 
 #### Demonstração ao vivo (1 min)
@@ -236,7 +236,7 @@ flowchart LR
   ```bash
   npm run test:security
   ```
-- Mostrar o resultado final (`tests 64 · suites 15 · pass 64 · fail 0`) em ~1 segundo e abrir para perguntas da banca.
+- Mostrar o resultado final (`tests 68 · suites 16 · pass 68 · fail 0`) em ~1 segundo e abrir para perguntas da banca.
 
 ---
 

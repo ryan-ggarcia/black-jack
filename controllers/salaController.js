@@ -71,12 +71,15 @@ async function enriquecerSalas(salas, usuIdLogado, io) {
             };
         });
 
+        const totalJogadores = participantes.length > 0 ? participantes.length : Number(s.totalJogadores || 0);
         resultado.push({
             id: s.id,
             nome: s.nome,
             usuId: s.usuId,
             criadorNome: s.criadorNome,
-            totalJogadores: participantes.length > 0 ? participantes.length : Number(s.totalJogadores || 0),
+            totalJogadores,
+            maxJogadores: meta.maxJogadores,
+            lotada: totalJogadores >= meta.maxJogadores,
             maxRodadas: meta.maxRodadas,
             rodadasRealizadas: meta.rodadasRealizadas,
             fase,
@@ -116,8 +119,10 @@ export default class SalaController {
             }
 
             let maxRodadas = null;
+            let maxJogadores = null;
             try {
                 maxRodadas = SalaMetaService.validarMaxRodadas(req.body?.maxRodadas);
+                maxJogadores = SalaMetaService.validarMaxJogadores(req.body?.maxJogadores);
             } catch (err) {
                 return res.status(400).json({
                     sucesso: false,
@@ -131,7 +136,7 @@ export default class SalaController {
             const novaSala = new Sala(0, String(nome).trim(), usuId, req.usuario.nome || '');
             const salaCriada = await salaRepo.criar(novaSala);
 
-            const meta = SalaMetaService.definirConfigSala(salaCriada.id, maxRodadas);
+            const meta = SalaMetaService.definirConfigSala(salaCriada.id, { maxRodadas, maxJogadores });
             BlackjackManager.obterEstadoSala(salaCriada.id);
 
             const saldoInicial = EconomiaService.obterFichas(usuId);
@@ -144,7 +149,8 @@ export default class SalaController {
                 sala: {
                     ...salaCriada.toJSON(),
                     maxRodadas: meta.maxRodadas,
-                    rodadasRealizadas: meta.rodadasRealizadas
+                    rodadasRealizadas: meta.rodadasRealizadas,
+                    maxJogadores: meta.maxJogadores
                 },
                 participante: participante.toJSON()
             });
@@ -224,6 +230,8 @@ export default class SalaController {
                     ...sala.toJSON(),
                     maxRodadas: meta.maxRodadas,
                     rodadasRealizadas: meta.rodadasRealizadas,
+                    maxJogadores: meta.maxJogadores,
+                    lotada: participantes.length >= meta.maxJogadores,
                     fase: BlackjackManager.obterFaseSala(idNum)
                 },
                 participantes: participantesEnriquecidos
@@ -259,11 +267,22 @@ export default class SalaController {
                 });
             }
 
+            const meta = SalaMetaService.obterMetaSala(idNum);
+            const jaParticipa = await partRepo.buscarAtivoPorUsuarioESala(usuId, idNum);
+            if (!jaParticipa) {
+                const ativosAtuais = await partRepo.listarAtivosPorSala(idNum);
+                if (ativosAtuais.length >= meta.maxJogadores) {
+                    return res.status(409).json({
+                        sucesso: false,
+                        mensagem: `Esta sala está lotada (limite de ${meta.maxJogadores} ${meta.maxJogadores === 1 ? 'jogador' : 'jogadores'} atingido).`
+                    });
+                }
+            }
+
             const saldoInicial = EconomiaService.obterFichas(usuId);
             const participante = await partRepo.entrar(idNum, usuId, saldoInicial);
             BlackjackManager.registrarMovimentacao(idNum);
             const participantes = await partRepo.listarAtivosPorSala(idNum);
-            const meta = SalaMetaService.obterMetaSala(idNum);
             const participantesEnriquecidos = await enriquecerParticipantesDetalhe(idNum, participantes, io);
 
             return res.status(200).json({
@@ -274,6 +293,8 @@ export default class SalaController {
                     ...sala.toJSON(),
                     maxRodadas: meta.maxRodadas,
                     rodadasRealizadas: meta.rodadasRealizadas,
+                    maxJogadores: meta.maxJogadores,
+                    lotada: participantes.length >= meta.maxJogadores,
                     fase: BlackjackManager.obterFaseSala(idNum)
                 },
                 participantes: participantesEnriquecidos

@@ -19,6 +19,15 @@ const PRESETS_RODADAS = [
     { id: 'personalizado', label: 'Personalizado', valor: 'custom' }
 ];
 
+const PRESETS_JOGADORES = [
+    { id: '2', label: '2', valor: 2 },
+    { id: '4', label: '4', valor: 4 },
+    { id: '6', label: '6', valor: 6 },
+    { id: '8', label: '8', valor: 8 },
+    { id: '12', label: '12 (Máx)', valor: 12 },
+    { id: 'personalizado', label: 'Personalizado', valor: 'custom' }
+];
+
 function resolverPresencaBadge(participante) {
     if (participante?.dtSaida || participante?.statusPresenca === 'saiu') {
         return { className: 'pill-neutral', label: 'Saiu' };
@@ -62,6 +71,8 @@ export default function LobbyPage() {
     const [nomeNovaSala, setNomeNovaSala] = useState('');
     const [presetRodadas, setPresetRodadas] = useState('ilimitada');
     const [rodadasCustom, setRodadasCustom] = useState('8');
+    const [presetJogadores, setPresetJogadores] = useState('12');
+    const [jogadoresCustom, setJogadoresCustom] = useState('6');
     const [erroModal, setErroModal] = useState('');
     const [criando, setCriando] = useState(false);
 
@@ -158,6 +169,28 @@ export default function LobbyPage() {
         return { valido: true, valor: preset ? preset.valor : null };
     };
 
+    const resolverMaxJogadores = () => {
+        if (presetJogadores === 'personalizado') {
+            const raw = String(jogadoresCustom || '').trim();
+            if (!raw || !/^\d+$/.test(raw)) {
+                return {
+                    valido: false,
+                    mensagem: 'Informe um número inteiro entre 1 e 12 para o limite de jogadores.'
+                };
+            }
+            const num = Number(raw);
+            if (!Number.isInteger(num) || num < 1 || num > 12) {
+                return {
+                    valido: false,
+                    mensagem: 'O limite de jogadores deve ser um número inteiro entre 1 e 12.'
+                };
+            }
+            return { valido: true, valor: num };
+        }
+        const preset = PRESETS_JOGADORES.find((p) => p.id === presetJogadores);
+        return { valido: true, valor: preset ? preset.valor : 12 };
+    };
+
     const handleCriarSala = async (e) => {
         e.preventDefault();
         if (!nomeNovaSala.trim()) {
@@ -168,6 +201,12 @@ export default function LobbyPage() {
         const resolucao = resolverMaxRodadas();
         if (!resolucao.valido) {
             setErroModal(resolucao.mensagem);
+            return;
+        }
+
+        const resolucaoJogadores = resolverMaxJogadores();
+        if (!resolucaoJogadores.valido) {
+            setErroModal(resolucaoJogadores.mensagem);
             return;
         }
 
@@ -183,7 +222,8 @@ export default function LobbyPage() {
                 },
                 body: JSON.stringify({
                     nome: nomeNovaSala.trim(),
-                    maxRodadas: resolucao.valor
+                    maxRodadas: resolucao.valor,
+                    maxJogadores: resolucaoJogadores.valor
                 })
             });
             const data = await res.json().catch(() => ({}));
@@ -195,6 +235,7 @@ export default function LobbyPage() {
             setModalCriarAberto(false);
             setNomeNovaSala('');
             setPresetRodadas('ilimitada');
+            setPresetJogadores('12');
             router.push(`/mesa/${data.sala.id}`);
         } catch (err) {
             setErroModal(err.message);
@@ -504,6 +545,7 @@ export default function LobbyPage() {
                         <div className="rooms-grid">
                             {salasFiltradas.map((sala) => {
                                 const totalAtivos = Number(sala.totalJogadores) || 0;
+                                const maxJogadores = Number(sala.maxJogadores) || 12;
                                 const participantes = Array.isArray(sala.participantes) ? sala.participantes : [];
                                 const alguemJogando = participantes.some(
                                     (p) => p.statusPresenca === 'jogando' || p.jogandoAgora === true
@@ -512,6 +554,12 @@ export default function LobbyPage() {
                                 const emJogo = faseAtiva || alguemJogando;
                                 const isMinhas = filtro === 'minhas';
                                 const ehCriador = Boolean(sala.ehCriador || (usuario?.id && Number(sala.usuId) === Number(usuario.id)));
+                                const usuarioParticipando = Boolean(
+                                    sala.usuarioParticipando ||
+                                    participantes.some((p) => Number(p.usuId) === Number(usuario?.id))
+                                );
+                                const salaLotada = Boolean(sala.lotada || totalAtivos >= maxJogadores);
+                                const bloqueadaPorLotacao = salaLotada && !usuarioParticipando;
 
                                 return (
                                     <article key={sala.id} className="surface-card surface-card-interactive room-card">
@@ -525,9 +573,9 @@ export default function LobbyPage() {
                                                         <span className="pill pill-lavender">Criador</span>
                                                     )}
                                                 </div>
-                                                <span className={`pill ${emJogo ? 'pill-success' : 'pill-neutral'}`}>
+                                                <span className={`pill ${salaLotada ? 'pill-warning' : emJogo ? 'pill-success' : 'pill-neutral'}`}>
                                                     <span className="status-dot" aria-hidden="true" />
-                                                    {emJogo ? 'Em jogo' : 'Aguardando'}
+                                                    {salaLotada ? 'Lotada' : emJogo ? 'Em jogo' : 'Aguardando'}
                                                 </span>
                                             </div>
 
@@ -550,7 +598,7 @@ export default function LobbyPage() {
                                                             Participantes da mesa
                                                         </span>
                                                         <span className="room-participants-count tabular-nums">
-                                                            {totalAtivos} {totalAtivos === 1 ? 'ativo' : 'ativos'}
+                                                            {totalAtivos} / {maxJogadores} {maxJogadores === 1 ? 'jogador' : 'jogadores'}
                                                         </span>
                                                     </div>
 
@@ -595,24 +643,35 @@ export default function LobbyPage() {
 
                                             {!isMinhas && participantes.length === 0 && (
                                                 <div className="room-card-players-summary">
-                                                    <span>Jogadores ativos</span>
+                                                    <span>Capacidade da mesa</span>
                                                     <strong className="tabular-nums room-card-players-count">
-                                                        {totalAtivos}
+                                                        {totalAtivos} / {maxJogadores}
                                                     </strong>
                                                 </div>
                                             )}
                                         </div>
 
-                                        <Link
-                                            href={`/mesa/${sala.id}`}
-                                            className={`btn btn-full ${emJogo ? 'btn-primary' : 'btn-soft'}`}
-                                        >
-                                            <span>{isMinhas ? 'Acessar sala' : 'Entrar na sala'}</span>
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                                <path d="M5 12h14" />
-                                                <path d="m12 5 7 7-7 7" />
-                                            </svg>
-                                        </Link>
+                                        {bloqueadaPorLotacao ? (
+                                            <button
+                                                type="button"
+                                                disabled
+                                                className="btn btn-full btn-secondary"
+                                                aria-label={`Mesa ${sala.nome} lotada (${totalAtivos} de ${maxJogadores} jogadores)`}
+                                            >
+                                                <span>Sala lotada ({totalAtivos}/{maxJogadores})</span>
+                                            </button>
+                                        ) : (
+                                            <Link
+                                                href={`/mesa/${sala.id}`}
+                                                className={`btn btn-full ${emJogo ? 'btn-primary' : 'btn-soft'}`}
+                                            >
+                                                <span>{isMinhas || usuarioParticipando ? 'Acessar sala' : 'Entrar na sala'}</span>
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                                    <path d="M5 12h14" />
+                                                    <path d="m12 5 7 7-7 7" />
+                                                </svg>
+                                            </Link>
+                                        )}
                                     </article>
                                 );
                             })}
@@ -643,7 +702,7 @@ export default function LobbyPage() {
                             Criar nova mesa
                         </h3>
                         <p className="modal-create-subtitle">
-                            Defina o nome e o limite de rodadas da sua sala de Blackjack.
+                            Defina o nome, o limite de jogadores (até 12) e a quantidade de rodadas da sua mesa.
                         </p>
 
                         {erroModal && (
@@ -724,6 +783,62 @@ export default function LobbyPage() {
                                     {presetRodadas === 'ilimitada'
                                         ? 'A sala permanecerá aberta sem limite fixo de rodadas.'
                                         : 'Ao atingir a última rodada, a mesa encerra automaticamente após a apuração.'}
+                                </p>
+                            </div>
+
+                            <div className="field-group">
+                                <span className="field-label" id="jogadores-selector-label">
+                                    Limite de jogadores na sala (máx. 12)
+                                </span>
+                                <div
+                                    className="rounds-presets-grid"
+                                    role="group"
+                                    aria-labelledby="jogadores-selector-label"
+                                >
+                                    {PRESETS_JOGADORES.map((preset) => {
+                                        const ativo = presetJogadores === preset.id;
+                                        return (
+                                            <button
+                                                key={preset.id}
+                                                type="button"
+                                                onClick={() => {
+                                                    setPresetJogadores(preset.id);
+                                                    setErroModal('');
+                                                }}
+                                                className={`filter-pill tabular-nums ${ativo ? 'filter-pill-active' : ''}`}
+                                                aria-pressed={ativo}
+                                            >
+                                                {preset.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                {presetJogadores === 'personalizado' && (
+                                    <div className="rounds-custom-wrap">
+                                        <label htmlFor="nova-sala-jogadores" className="rounds-custom-hint">
+                                            Máximo de jogadores (1 a 12)
+                                        </label>
+                                        <input
+                                            id="nova-sala-jogadores"
+                                            type="number"
+                                            min="1"
+                                            max="12"
+                                            step="1"
+                                            required
+                                            value={jogadoresCustom}
+                                            onChange={(e) => {
+                                                setJogadoresCustom(e.target.value);
+                                                setErroModal('');
+                                            }}
+                                            className="field-input tabular-nums"
+                                            placeholder="Ex: 6"
+                                        />
+                                    </div>
+                                )}
+
+                                <p className="rounds-helper-note">
+                                    Quando a mesa atingir a capacidade escolhida, novos jogadores ficam bloqueados até surgir uma vaga.
                                 </p>
                             </div>
 
