@@ -1,8 +1,22 @@
 import jwt from 'jsonwebtoken';
 import BlackjackManager from './blackjackManager.js';
 import ParticipanteRepository from '../repositories/ParticipanteRepository.js';
+import SalaRepository from '../repositories/SalaRepository.js';
+import SalaExpirationService from '../services/salaExpirationService.js';
+import EconomiaService from '../services/economiaService.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'fipp21_secret_key_super_segura_jwt_2025_blackjack';
+const disconnectGraceTimers = new Map();
+
+function limparGraceTimer(salId, usuId) {
+    if (!salId || !usuId) return;
+    const chave = `${Number(salId)}:${Number(usuId)}`;
+    const timerExistente = disconnectGraceTimers.get(chave);
+    if (timerExistente) {
+        clearTimeout(timerExistente);
+        disconnectGraceTimers.delete(chave);
+    }
+}
 
 export default function jogoSocket(io) {
     // Middleware de autenticação de Socket via JWT no handshake
@@ -25,24 +39,50 @@ export default function jogoSocket(io) {
         console.log(`[Socket] Usuário conectado: ${socket.usuario.nome} (${socket.usuario.id})`);
 
         // Entrar em uma sala de jogo
-        socket.on('entrar_sala', async ({ salId }) => {
+        socket.on('entrar_sala', async (payload = {}) => {
             try {
-                if (!salId) return;
-                const salaRoom = `sala_${salId}`;
+                const { salId } = payload || {};
+                const idSala = Number(salId);
+                if (!Number.isInteger(idSala) || idSala <= 0) return;
+
+                await SalaExpirationService.fecharSalasExpiradas(io);
+
+                const salaRepo = new SalaRepository();
+                const salaExistente = await salaRepo.buscarPorId(idSala);
+                if (!salaExistente) {
+                    socket.emit('sala_encerrada', {
+                        salId: idSala,
+                        motivo: 'nao_encontrada',
+                        mensagem: 'Sala não encontrada ou fechada automaticamente após 12h sem movimentação.'
+                    });
+                    return;
+                }
+
+                if (socket.salIdAtual && Number(socket.salIdAtual) !== idSala) {
+                    socket.leave(`sala_${socket.salIdAtual}`);
+                    BlackjackManager.removerConexaoSala(socket.salIdAtual, socket.usuario.id, socket.id);
+                }
+
+                limparGraceTimer(idSala, socket.usuario.id);
+
+                const salaRoom = `sala_${idSala}`;
                 socket.join(salaRoom);
-                socket.salIdAtual = salId;
+                socket.salIdAtual = idSala;
+                BlackjackManager.registrarConexaoSala(idSala, socket.usuario.id, socket.id);
 
                 const partRepo = new ParticipanteRepository();
+                const saldoInicial = EconomiaService.obterFichas(socket.usuario.id);
                 // Garante que o participante está registrado como ativo
-                await partRepo.entrar(salId, socket.usuario.id);
+                await partRepo.entrar(idSala, socket.usuario.id, saldoInicial);
+                BlackjackManager.registrarMovimentacao(idSala);
 
                 console.log(`[Socket] ${socket.usuario.nome} entrou na ${salaRoom}`);
 
                 // Sincroniza a mesa com todos na sala
-                await BlackjackManager.emitirEstadoMesa(io, salId);
+                await BlackjackManager.emitirEstadoMesa(io, idSala);
 
                 // Dispara início de jogo se necessário
-                await BlackjackManager.jogadorEntrou(io, salId);
+                await BlackjackManager.jogadorEntrou(io, idSala);
             } catch (err) {
                 console.error('[Socket entrar_sala erro]:', err.message);
                 socket.emit('erro_jogo', { mensagem: err.message });
@@ -50,9 +90,12 @@ export default function jogoSocket(io) {
         });
 
         // Fazer aposta na rodada
-        socket.on('apostar', async ({ salId, valor }) => {
+        socket.on('apostar', async (payload = {}) => {
             try {
-                await BlackjackManager.registrarAposta(io, salId, socket.usuario.id, valor);
+                const { salId, valor } = payload || {};
+                const idSala = salId ?? socket.salIdAtual;
+                limparGraceTimer(idSala, socket.usuario.id);
+                await BlackjackManager.registrarAposta(io, idSala, socket.usuario.id, valor);
             } catch (err) {
                 console.error('[Socket apostar erro]:', err.message);
                 socket.emit('erro_jogo', { mensagem: err.message });
@@ -60,9 +103,12 @@ export default function jogoSocket(io) {
         });
 
         // Pedir carta (HIT)
-        socket.on('pedir_carta', async ({ salId }) => {
+        socket.on('pedir_carta', async (payload = {}) => {
             try {
-                await BlackjackManager.pedirCarta(io, salId, socket.usuario.id);
+                const { salId } = payload || {};
+                const idSala = salId ?? socket.salIdAtual;
+                limparGraceTimer(idSala, socket.usuario.id);
+                await BlackjackManager.pedirCarta(io, idSala, socket.usuario.id);
             } catch (err) {
                 console.error('[Socket pedir_carta erro]:', err.message);
                 socket.emit('erro_jogo', { mensagem: err.message });
@@ -70,46 +116,126 @@ export default function jogoSocket(io) {
         });
 
         // Parar turno (STAND)
-        socket.on('parar', async ({ salId }) => {
+        socket.on('parar', async (payload = {}) => {
             try {
-                await BlackjackManager.pararTurno(io, salId, socket.usuario.id);
+                const { salId } = payload || {};
+                const idSala = salId ?? socket.salIdAtual;
+                limparGraceTimer(idSala, socket.usuario.id);
+                await BlackjackManager.pararTurno(io, idSala, socket.usuario.id, 'manual');
             } catch (err) {
                 console.error('[Socket parar erro]:', err.message);
                 socket.emit('erro_jogo', { mensagem: err.message });
             }
         });
 
-        // Sair da sala
-        socket.on('sair_sala', async ({ salId }) => {
+        // Dobrar aposta (DOUBLE DOWN)
+        socket.on('dobrar', async (payload = {}) => {
             try {
-                const idSala = salId || socket.salIdAtual;
-                if (!idSala) return;
+                const { salId } = payload || {};
+                const idSala = salId ?? socket.salIdAtual;
+                limparGraceTimer(idSala, socket.usuario.id);
+                await BlackjackManager.dobrarAposta(io, idSala, socket.usuario.id);
+            } catch (err) {
+                console.error('[Socket dobrar erro]:', err.message);
+                socket.emit('erro_jogo', { mensagem: err.message });
+            }
+        });
+
+        // Antecipar próxima rodada quando em FINALIZADA
+        socket.on('proxima_rodada', async (payload = {}) => {
+            try {
+                const { salId } = payload || {};
+                const idSala = salId ?? socket.salIdAtual;
+                limparGraceTimer(idSala, socket.usuario.id);
+                await BlackjackManager.solicitarProximaRodada(io, idSala, socket.usuario.id);
+            } catch (err) {
+                console.error('[Socket proxima_rodada erro]:', err.message);
+                socket.emit('erro_jogo', { mensagem: err.message });
+            }
+        });
+
+        // Sair da sala
+        socket.on('sair_sala', async (payload = {}) => {
+            try {
+                const { salId } = payload || {};
+                const idSala = Number(salId || socket.salIdAtual);
+                if (!Number.isInteger(idSala) || idSala <= 0) return;
+
+                limparGraceTimer(idSala, socket.usuario.id);
+
+                socket.leave(`sala_${idSala}`);
+                BlackjackManager.removerConexaoSala(idSala, socket.usuario.id, socket.id);
+                if (Number(socket.salIdAtual) === idSala) {
+                    socket.salIdAtual = null;
+                }
+
+                const temEstadoMemoria = BlackjackManager.possuiEstadoSala(idSala);
+                const salaRepo = new SalaRepository();
+                const salaNoBanco = await salaRepo.buscarPorId(idSala);
+                if (!temEstadoMemoria && !salaNoBanco) {
+                    return;
+                }
 
                 const partRepo = new ParticipanteRepository();
                 await partRepo.sairPorUsuarioESala(socket.usuario.id, idSala);
+                BlackjackManager.registrarMovimentacao(idSala);
 
-                socket.leave(`sala_${idSala}`);
-                socket.salIdAtual = null;
-
-                await BlackjackManager.emitirEstadoMesa(io, idSala);
+                await BlackjackManager.jogadorSaiu(io, idSala, socket.usuario.id);
             } catch (err) {
                 console.error('[Socket sair_sala erro]:', err.message);
             }
         });
 
-        // Desconexão do cliente
+        // Desconexão do cliente com verificação de múltiplas abas e grace period de 3s
         socket.on('disconnect', async () => {
             console.log(`[Socket] Usuário desconectado: ${socket.usuario.nome}`);
-            if (socket.salIdAtual) {
-                try {
-                    const estado = BlackjackManager.obterEstadoSala(socket.salIdAtual);
-                    // Se era a vez deste jogador, executa auto-stand para não travar a mesa
-                    if (estado.jogadorTurnoAtual && estado.jogadorTurnoAtual.usuId === socket.usuario.id) {
-                        await BlackjackManager.pararTurno(io, socket.salIdAtual, socket.usuario.id);
-                    }
-                } catch (e) {
-                    // Ignora se a mesa já tiver encerrado
+            const salId = socket.salIdAtual;
+            const usuId = socket.usuario?.id;
+            if (!salId || !usuId) return;
+
+            BlackjackManager.removerConexaoSala(salId, usuId, socket.id);
+
+            try {
+                const roomName = `sala_${salId}`;
+                const socketsNaSala = await io.in(roomName).fetchSockets();
+                const temOutraAba = socketsNaSala.some(
+                    (s) => s.id !== socket.id && s.usuario?.id === usuId
+                );
+
+                if (temOutraAba) {
+                    return;
                 }
+
+                limparGraceTimer(salId, usuId);
+
+                const chave = `${Number(salId)}:${Number(usuId)}`;
+                const timer = setTimeout(async () => {
+                    disconnectGraceTimers.delete(chave);
+                    try {
+                        const socketsAtual = await io.in(roomName).fetchSockets();
+                        const reconectou = socketsAtual.some((s) => s.usuario?.id === usuId);
+                        if (reconectou) return;
+
+                        const estado = BlackjackManager.obterEstadoSala(salId);
+                        if (
+                            estado.fase === 'TURNOS' &&
+                            estado.jogadorTurnoAtual &&
+                            estado.jogadorTurnoAtual.usuId === usuId &&
+                            !estado.jogadorTurnoAtual.bloqueado
+                        ) {
+                            await BlackjackManager.pararTurno(io, salId, usuId, 'desconexao');
+                        }
+                    } catch (e) {
+                        // Ignora se a mesa já tiver encerrado ou turno já tiver avançado
+                    }
+                }, 3000);
+
+                if (typeof timer.unref === 'function') {
+                    timer.unref();
+                }
+                disconnectGraceTimers.set(chave, timer);
+            } catch (e) {
+                // Ignora se a mesa já tiver encerrado
             }
         });
     });

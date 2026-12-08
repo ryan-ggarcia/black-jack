@@ -5,6 +5,65 @@ import Link from 'next/link';
 import BrandMark from './BrandMark';
 import ThemeToggle from './ThemeToggle';
 import { useAuth } from '../context/AuthContext';
+import { useEconomia } from '../context/EconomiaContext';
+
+function formatarCompacto(valor) {
+    return Math.floor(Number(valor || 0)).toLocaleString('pt-BR');
+}
+
+function EconomiaHeaderTrigger({ economia, podeResgatarLive, onClick }) {
+    const fichas = Number(economia?.fichas ?? 0);
+    const moedas21 = Number(economia?.moedas21 ?? 0);
+
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            className="header-economy-btn tabular-nums"
+            aria-label={`Carteira: ${formatarCompacto(fichas)} fichas e ${moedas21} Moedas 21. Clique para abrir a Loja 21.`}
+            title="Abrir resgate gratuito e Loja 21"
+        >
+            <span className="header-economy-item" title="Fichas disponíveis">
+                <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                >
+                    <circle cx="12" cy="12" r="9" />
+                    <circle cx="12" cy="12" r="4" />
+                </svg>
+                <span>{economia ? formatarCompacto(fichas) : '—'}</span>
+            </span>
+            <span className="header-economy-sep" aria-hidden="true" />
+            <span className="header-economy-item header-economy-coins" title="Moedas 21 acumuladas">
+                <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                >
+                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                </svg>
+                <span>{economia ? moedas21 : '—'}</span>
+                <span className="header-economy-unit">M21</span>
+            </span>
+            {podeResgatarLive && (
+                <span className="header-economy-dot" title="Resgate gratuito +400 disponível" aria-hidden="true" />
+            )}
+        </button>
+    );
+}
 
 export default function AppHeader({
     variant = 'public',
@@ -14,45 +73,65 @@ export default function AppHeader({
     rightAction
 }) {
     const { estaAutenticado, usuario, logout } = useAuth();
+    const { economia, podeResgatarLive, abrirModal } = useEconomia();
 
     if (variant === 'table') {
         return (
             <header className="app-header">
                 <div className="app-header-inner">
                     <div className="app-header-left">
-                        <BrandMark href="/lobby" />
-                        <button
-                            type="button"
-                            onClick={onLeaveTable}
-                            className="btn btn-secondary btn-sm"
-                        >
-                            <svg
-                                width="15"
-                                height="15"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.75"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                aria-hidden="true"
+                        <div className="app-header-brand-group">
+                            <BrandMark href="/lobby" />
+                            <button
+                                type="button"
+                                onClick={onLeaveTable}
+                                className="btn btn-secondary btn-sm"
                             >
-                                <path d="m15 18-6-6 6-6" />
-                            </svg>
-                            <span>
-                                <span className="hide-mobile">Voltar às </span>Salas
-                            </span>
-                        </button>
-                        <Link href="/sobre" className="nav-link hide-mobile">
-                            Regras
-                        </Link>
+                                <svg
+                                    width="15"
+                                    height="15"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.75"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <path d="m15 18-6-6 6-6" />
+                                </svg>
+                                <span>
+                                    <span className="hide-mobile">Voltar às </span>Salas
+                                </span>
+                            </button>
+                        </div>
+
+                        <nav className="app-header-nav" aria-label="Navegação da mesa">
+                            <Link
+                                href="/fichas"
+                                className={`nav-link ${activeRoute === 'fichas' ? 'nav-link-active' : ''}`}
+                            >
+                                Fichas
+                            </Link>
+                            <Link
+                                href="/sobre"
+                                className={`nav-link hide-mobile ${activeRoute === 'sobre' ? 'nav-link-active' : ''}`}
+                            >
+                                Regras
+                            </Link>
+                        </nav>
                     </div>
 
                     <div className="app-header-right">
+                        <EconomiaHeaderTrigger
+                            economia={economia}
+                            podeResgatarLive={podeResgatarLive}
+                            onClick={abrirModal}
+                        />
                         {typeof tableBalance === 'number' && !Number.isNaN(tableBalance) && (
-                            <div className="pill pill-neutral tabular-nums hide-mobile">
-                                <span style={{ color: 'var(--text-muted)' }}>Saldo</span>
-                                <strong style={{ color: 'var(--text-primary)' }}>
+                            <div className="pill pill-neutral tabular-nums hide-mobile header-balance-pill">
+                                <span className="header-balance-label">Saldo</span>
+                                <strong className="header-balance-value">
                                     R$ {tableBalance.toFixed(2)}
                                 </strong>
                             </div>
@@ -69,13 +148,21 @@ export default function AppHeader({
             <header className="app-header">
                 <div className="app-header-inner">
                     <div className="app-header-left">
-                        <BrandMark href="/lobby" />
+                        <div className="app-header-brand-group">
+                            <BrandMark href="/lobby" />
+                        </div>
                         <nav className="app-header-nav" aria-label="Navegação principal">
                             <Link
                                 href="/lobby"
                                 className={`nav-link ${activeRoute === 'lobby' ? 'nav-link-active' : ''}`}
                             >
                                 Salas
+                            </Link>
+                            <Link
+                                href="/fichas"
+                                className={`nav-link ${activeRoute === 'fichas' ? 'nav-link-active' : ''}`}
+                            >
+                                Fichas
                             </Link>
                             <Link
                                 href="/sobre"
@@ -87,6 +174,11 @@ export default function AppHeader({
                     </div>
 
                     <div className="app-header-right">
+                        <EconomiaHeaderTrigger
+                            economia={economia}
+                            podeResgatarLive={podeResgatarLive}
+                            onClick={abrirModal}
+                        />
                         {usuario?.nome && (
                             <span className="pill pill-neutral hide-mobile" title={usuario.email || ''}>
                                 {usuario.nome}
@@ -111,9 +203,11 @@ export default function AppHeader({
             <header className="app-header">
                 <div className="app-header-inner">
                     <div className="app-header-left">
-                        <BrandMark href="/" />
-                        <nav className="app-header-nav" aria-label="Links de apoio">
-                            <Link href="/sobre" className="nav-link hide-mobile">
+                        <div className="app-header-brand-group">
+                            <BrandMark href="/" />
+                        </div>
+                        <nav className="app-header-nav hide-mobile" aria-label="Links de apoio">
+                            <Link href="/sobre" className="nav-link">
                                 Como jogar
                             </Link>
                         </nav>
@@ -132,7 +226,9 @@ export default function AppHeader({
         <header className="app-header">
             <div className="app-header-inner">
                 <div className="app-header-left">
-                    <BrandMark href="/" />
+                    <div className="app-header-brand-group">
+                        <BrandMark href="/" />
+                    </div>
                     <nav className="app-header-nav hide-mobile" aria-label="Navegação pública">
                         {activeRoute === 'sobre' && (
                             <Link href="/" className="nav-link">

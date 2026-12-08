@@ -1,6 +1,7 @@
 import './globals.css';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
+import { EconomiaProvider } from './context/EconomiaContext';
 import { SocketProvider } from './context/SocketContext';
 
 export const metadata = {
@@ -31,9 +32,11 @@ export default function RootLayout({ children }) {
             <body suppressHydrationWarning>
                 <ThemeProvider>
                     <AuthProvider>
-                        <SocketProvider>
-                            {children}
-                        </SocketProvider>
+                        <EconomiaProvider>
+                            <SocketProvider>
+                                {children}
+                            </SocketProvider>
+                        </EconomiaProvider>
                     </AuthProvider>
                 </ThemeProvider>
             </body>

@@ -1,6 +1,7 @@
 import mysql from 'mysql2'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import MockConnectionPool from '../tests/mockPool.js'
 
 try {
     process.loadEnvFile(fileURLToPath(new URL('../.env', import.meta.url)));
@@ -15,13 +16,17 @@ export default class Database {
     get conexao() { return this.#conexao;} set conexao(conexao) { this.#conexao = conexao; }
 
     constructor() {
+        if (process.env.NODE_ENV === 'test') {
+            this.#conexao = new MockConnectionPool({});
+            return;
+        }
 
         this.#conexao = mysql.createPool({
-            host: process.env.DB_HOST,
-            port: Number(process.env.DB_PORT),
-            database: process.env.DB_NAME,
-            user: process.env.DB_USER,
-            password: process.env.DB_PASSWORD,
+            host: process.env.DB_HOST || '127.0.0.1',
+            port: Number(process.env.DB_PORT) || 3306,
+            database: process.env.DB_NAME || 'blackjack',
+            user: process.env.DB_USER || 'root',
+            password: process.env.DB_PASSWORD || '',
             idleTimeout: 30000,
             connectionLimit: 50
         });

@@ -8,7 +8,7 @@ export default class ParticipanteRepository {
         this.#db = new Database();
     }
 
-    async entrar(salId, usuId) {
+    async entrar(salId, usuId, saldoInicial = 1000.00) {
         // Verifica se usuário já está na sala com saída nula
         const existente = await this.buscarAtivoPorUsuarioESala(usuId, salId);
         if (existente) {
@@ -24,11 +24,16 @@ export default class ParticipanteRepository {
         const resOrdem = await this.#db.ExecutaComando(sqlOrdem, [salId]);
         const ordem = resOrdem && resOrdem[0] ? resOrdem[0].proxima_ordem : 1;
 
+        const saldoNum = Number(saldoInicial);
+        const saldoVal = Number.isFinite(saldoNum) && saldoNum >= 0
+            ? Math.round(saldoNum * 100) / 100
+            : 1000.00;
+
         const sqlInsert = `
-            INSERT INTO tb_participante (par_dtentrada, par_ordem, par_saldo, sal_id, usu_id)
-            VALUES (NOW(), ?, 1000.00, ?, ?)
+            INSERT INTO tb_participante (par_dtentrada, par_ordem, sal_id, usu_id, par_saldo)
+            VALUES (NOW(), ?, ?, ?, ?)
         `;
-        const idInserido = await this.#db.ExecutaComandoLastInserted(sqlInsert, [ordem, salId, usuId]);
+        const idInserido = await this.#db.ExecutaComandoLastInserted(sqlInsert, [ordem, salId, usuId, saldoVal]);
         return this.buscarPorId(idInserido);
     }
 
@@ -111,7 +116,42 @@ export default class ParticipanteRepository {
             ORDER BY p.par_ordem ASC
         `;
         const rows = await this.#db.ExecutaComando(sql, [salId]);
-        return rows.map((r) => new Participante(
+        return (rows || []).map((r) => new Participante(
+            r.par_id,
+            r.par_dtentrada,
+            r.par_dtsaida,
+            r.par_ordem,
+            r.par_saldo,
+            r.sal_id,
+            r.usu_id,
+            r.usu_nome
+        ));
+    }
+
+    async listarAtivosPorSalas(salIds) {
+        const ids = Array.isArray(salIds)
+            ? salIds.filter((id) => id !== null && id !== undefined)
+            : [];
+        if (ids.length === 0) return [];
+
+        const placeholders = ids.map(() => '?').join(', ');
+        const sql = `
+            SELECT 
+                p.par_id, 
+                p.par_dtentrada, 
+                p.par_dtsaida, 
+                p.par_ordem, 
+                p.par_saldo, 
+                p.sal_id, 
+                p.usu_id, 
+                u.usu_nome
+            FROM tb_participante p
+            JOIN tb_usuario u ON p.usu_id = u.usu_id
+            WHERE p.sal_id IN (${placeholders}) AND p.par_dtsaida IS NULL
+            ORDER BY p.sal_id DESC, p.par_ordem ASC, p.par_id ASC
+        `;
+        const rows = await this.#db.ExecutaComando(sql, ids);
+        return (rows || []).map((r) => new Participante(
             r.par_id,
             r.par_dtentrada,
             r.par_dtsaida,
@@ -145,6 +185,30 @@ export default class ParticipanteRepository {
             WHERE par_id = ?
         `;
         return await this.#db.ExecutaComandoNonQuery(sql, [valorNum, parId]);
+    }
+
+    async creditarSaldoAtivoPorUsuario(usuId, valor) {
+        const valorNum = Math.round(Number(valor) * 100) / 100;
+        if (!Number.isFinite(valorNum) || valorNum <= 0) return false;
+
+        const sql = `
+            UPDATE tb_participante
+            SET par_saldo = par_saldo + ?
+            WHERE usu_id = ? AND par_dtsaida IS NULL
+        `;
+        return await this.#db.ExecutaComandoNonQuery(sql, [valorNum, usuId]);
+    }
+
+    async listarSalasAtivasPorUsuario(usuId) {
+        const sql = `
+            SELECT DISTINCT sal_id
+            FROM tb_participante
+            WHERE usu_id = ? AND par_dtsaida IS NULL
+        `;
+        const rows = await this.#db.ExecutaComando(sql, [usuId]);
+        return (rows || [])
+            .map((r) => Number(r.sal_id))
+            .filter((id) => Number.isInteger(id) && id > 0);
     }
 
     async sair(parId) {

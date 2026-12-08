@@ -1,13 +1,14 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
 import { io } from 'socket.io-client';
 import { useAuth } from './AuthContext';
+import { SOCKET_URL } from '../utils/apiConfig';
 
 const SocketContext = createContext(null);
 
 export function SocketProvider({ children }) {
-    const { token, usuario } = useAuth();
+    const { token } = useAuth();
     const [socket, setSocket] = useState(null);
     const [conectado, setConectado] = useState(false);
     const socketRef = useRef(null);
@@ -23,19 +24,16 @@ export function SocketProvider({ children }) {
             return;
         }
 
-        const socketUrl = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:5000';
-        const novoSocket = io(socketUrl, {
+        const novoSocket = io(SOCKET_URL, {
             auth: { token },
             transports: ['websocket', 'polling']
         });
 
         novoSocket.on('connect', () => {
-            console.log('[Socket Frontend] Conectado ao servidor!');
             setConectado(true);
         });
 
         novoSocket.on('disconnect', () => {
-            console.log('[Socket Frontend] Desconectado do servidor');
             setConectado(false);
         });
 
@@ -49,38 +47,52 @@ export function SocketProvider({ children }) {
         return () => {
             novoSocket.disconnect();
             socketRef.current = null;
+            setSocket(null);
+            setConectado(false);
         };
     }, [token]);
 
-    const entrarSala = (salId) => {
-        if (socketRef.current && conectado) {
-            socketRef.current.emit('entrar_sala', { salId: Number(salId) });
-        }
-    };
+    const entrarSala = useCallback((salId) => {
+        if (!socketRef.current?.connected) return false;
+        socketRef.current.emit('entrar_sala', { salId: Number(salId) });
+        return true;
+    }, []);
 
-    const apostar = (salId, valor) => {
-        if (socketRef.current && conectado) {
-            socketRef.current.emit('apostar', { salId: Number(salId), valor: Number(valor) });
-        }
-    };
+    const apostar = useCallback((salId, valor) => {
+        if (!socketRef.current?.connected) return false;
+        socketRef.current.emit('apostar', { salId: Number(salId), valor: Number(valor) });
+        return true;
+    }, []);
 
-    const pedirCarta = (salId) => {
-        if (socketRef.current && conectado) {
-            socketRef.current.emit('pedir_carta', { salId: Number(salId) });
-        }
-    };
+    const pedirCarta = useCallback((salId) => {
+        if (!socketRef.current?.connected) return false;
+        socketRef.current.emit('pedir_carta', { salId: Number(salId) });
+        return true;
+    }, []);
 
-    const parar = (salId) => {
-        if (socketRef.current && conectado) {
-            socketRef.current.emit('parar', { salId: Number(salId) });
-        }
-    };
+    const parar = useCallback((salId) => {
+        if (!socketRef.current?.connected) return false;
+        socketRef.current.emit('parar', { salId: Number(salId) });
+        return true;
+    }, []);
 
-    const sairSala = (salId) => {
-        if (socketRef.current && conectado) {
-            socketRef.current.emit('sair_sala', { salId: Number(salId) });
-        }
-    };
+    const dobrar = useCallback((salId) => {
+        if (!socketRef.current?.connected) return false;
+        socketRef.current.emit('dobrar', { salId: Number(salId) });
+        return true;
+    }, []);
+
+    const solicitarProximaRodada = useCallback((salId) => {
+        if (!socketRef.current?.connected) return false;
+        socketRef.current.emit('proxima_rodada', { salId: Number(salId) });
+        return true;
+    }, []);
+
+    const sairSala = useCallback((salId) => {
+        if (!socketRef.current?.connected) return false;
+        socketRef.current.emit('sair_sala', { salId: Number(salId) });
+        return true;
+    }, []);
 
     return (
         <SocketContext.Provider
@@ -91,6 +103,8 @@ export function SocketProvider({ children }) {
                 apostar,
                 pedirCarta,
                 parar,
+                dobrar,
+                solicitarProximaRodada,
                 sairSala
             }}
         >

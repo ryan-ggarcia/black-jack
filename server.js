@@ -6,9 +6,11 @@ import { Server } from 'socket.io';
 
 import authRoute from './routes/authRoute.js';
 import salaRoute from './routes/salaRoute.js';
+import economiaRoute from './routes/economiaRoute.js';
 import docsRoute from './routes/docsRoute.js';
 import errorHandler from './middlewares/errorHandler.js';
 import socketInit from './sockets/socket.js';
+import SalaExpirationService from './services/salaExpirationService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -40,11 +42,13 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Inicialização dos Sockets
+app.set('io', io);
 socketInit(io);
 
 // Rotas da API RESTful
 app.use('/api/auth', authRoute);
 app.use('/api/salas', salaRoute);
+app.use('/api/economia', economiaRoute);
 app.use('/api/docs', docsRoute);
 
 // Rota de Health Check
@@ -64,6 +68,7 @@ if (process.env.NODE_ENV !== 'test') {
     server.listen(PORT, () => {
         console.log(`[FIPP21] Servidor Backend rodando na porta ${PORT}`);
         console.log(`[FIPP21] Documentação Swagger disponível em: http://localhost:${PORT}/api/docs`);
+        SalaExpirationService.iniciarMonitoramento(io);
     });
 }
 

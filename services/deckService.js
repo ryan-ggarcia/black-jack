@@ -5,8 +5,9 @@
 const SUITS = ['SPADES', 'HEARTS', 'DIAMONDS', 'CLUBS'];
 const VALUES = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'JACK', 'QUEEN', 'KING', 'ACE'];
 
-// Armazenamento em memória para baralhos locais / offline
+// Armazenamento em memória para baralhos locais / offline e rastreamento por rodada
 const localDecks = new Map();
+const usedCodesByDeck = new Map();
 
 export default class DeckService {
     /**
@@ -15,13 +16,14 @@ export default class DeckService {
     static async gerarNovoBaralho() {
         try {
             const data = await this.#fetchComTimeout(
-                'https://deckofcardsapi.com/api/deck/new/shuffle/?deck_count=1',
+                'https://deckofcardsapi.com/api/deck/new/shuffle/?deck_count=6',
                 {},
-                3000,
-                1 // 1 retentativa
+                1800,
+                0
             );
 
             if (data && data.success && data.deck_id) {
+                usedCodesByDeck.set(data.deck_id, new Set());
                 return data.deck_id;
             }
         } catch (err) {
@@ -33,55 +35,101 @@ export default class DeckService {
     }
 
     /**
+     * Libera recursos em memória associados a um deckId ao final da rodada
+     */
+    static liberarBaralho(deckId) {
+        if (!deckId) return;
+        localDecks.delete(deckId);
+        usedCodesByDeck.delete(deckId);
+    }
+
+    /**
      * Compra 'count' cartas de um baralho existente
      */
     static async comprarCartas(deckId, count = 1) {
-        if (!deckId || deckId.startsWith('local_deck_')) {
-            return this.#comprarDoBaralhoLocal(deckId, count);
+        const qtd = Math.max(1, Number(count) || 1);
+        let usedSet = deckId ? usedCodesByDeck.get(deckId) : null;
+        if (deckId && !usedSet) {
+            usedSet = new Set();
+            usedCodesByDeck.set(deckId, usedSet);
+        }
+
+        if (!deckId || deckId.startsWith('local_deck_') || localDecks.has(deckId)) {
+            return this.#comprarDoBaralhoLocal(deckId, qtd);
         }
 
         try {
             const data = await this.#fetchComTimeout(
-                `https://deckofcardsapi.com/api/deck/${deckId}/draw/?count=${count}`,
+                `https://deckofcardsapi.com/api/deck/${deckId}/draw/?count=${qtd}`,
                 {},
-                3000,
-                1 // 1 retentativa
+                1800,
+                0
             );
 
             if (data && data.success && Array.isArray(data.cards) && data.cards.length > 0) {
-                return data.cards.map((c) => ({
-                    codigo: c.code,
-                    imagem: c.image || `https://deckofcardsapi.com/static/img/${c.code}.png`,
-                    valor: this.converterValorParaNumero(c.value),
-                    valorOriginal: c.value,
-                    naipe: c.suit
-                }));
+                const compradas = data.cards.map((c) => {
+                    if (usedSet && c.code) {
+                        usedSet.add(c.code);
+                    }
+                    return {
+                        codigo: c.code,
+                        imagem: c.image || `https://deckofcardsapi.com/static/img/${c.code}.png`,
+                        valor: this.converterValorParaNumero(c.value),
+                        valorOriginal: c.value,
+                        naipe: c.suit
+                    };
+                });
+
+                if (compradas.length < qtd) {
+                    const complemento = this.#comprarDoBaralhoLocal(deckId, qtd - compradas.length);
+                    return compradas.concat(complemento);
+                }
+
+                return compradas;
             }
         } catch (err) {
             console.warn(`[DeckService] Falha ao comprar cartas do deck ${deckId}, utilizando baralho local:`, err.message);
         }
 
-        return this.#comprarDoBaralhoLocal(deckId, count);
+        return this.#comprarDoBaralhoLocal(deckId, qtd);
     }
 
     /**
      * Calcula a pontuação de Blackjack com regra inteligente de Ás (11 ou 1)
      */
-    static calcularPontos(cartas) {
-        if (!cartas || cartas.length === 0) {
-            return { soma: 0, estourou: false, blackjack: false };
+    static calcularPontos(cartas, temOculta = false) {
+        const lista = Array.isArray(cartas) ? cartas : [];
+        const possuiOculta =
+            Boolean(temOculta) || lista.some((c) => (c?.visivel ?? c?.car_visivel) === 'N');
+        const cartasVisiveis = lista.filter((c) => (c?.visivel ?? c?.car_visivel) !== 'N');
+
+        if (cartasVisiveis.length === 0) {
+            return {
+                soma: 0,
+                somaMinima: 0,
+                isSoft: false,
+                estourou: false,
+                blackjack: false,
+                temOculta: possuiOculta
+            };
         }
 
         let soma = 0;
+        let somaMinima = 0;
         let asesComoOnze = 0;
 
-        for (const c of cartas) {
-            const valor = Number(c.valor || c.car_valor || 0);
-            if (valor === 11 || c.codigo?.startsWith('A') || c.car_codigo?.startsWith('A') || c.valorOriginal === 'ACE') {
+        for (const c of cartasVisiveis) {
+            const valor = Number(c.valor ?? c.car_valor ?? 0);
+            const codigo = String(c.codigo ?? c.car_codigo ?? '').toUpperCase();
+            const valorOrig = String(c.valorOriginal ?? '').toUpperCase();
+
+            if (valor === 11 || codigo.startsWith('A') || valorOrig === 'ACE') {
                 soma += 11;
+                somaMinima += 1;
                 asesComoOnze += 1;
             } else {
                 soma += valor;
+                somaMinima += valor;
             }
         }
 
@@ -92,9 +140,17 @@ export default class DeckService {
         }
 
         const estourou = soma > 21;
-        const blackjack = soma === 21 && cartas.length === 2;
+        const isSoft = !estourou && asesComoOnze > 0;
+        const blackjack = soma === 21 && cartasVisiveis.length === 2 && !possuiOculta;
 
-        return { soma, estourou, blackjack };
+        return {
+            soma,
+            somaMinima,
+            isSoft,
+            estourou,
+            blackjack,
+            temOculta: possuiOculta
+        };
     }
 
     /**
@@ -111,13 +167,15 @@ export default class DeckService {
 
     // --- MÉTODOS PRIVADOS DE FALLBACK LOCAL ---
 
-    static #criarBaralhoLocal() {
-        const deckId = `local_deck_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    static #construirCartasEmbaralhadas(usedCodes = null) {
         const cartas = [];
 
         for (const suit of SUITS) {
             for (const val of VALUES) {
                 const code = (val === '10' ? '0' : val[0]) + suit[0];
+                if (usedCodes && usedCodes.has(code)) {
+                    continue;
+                }
                 cartas.push({
                     codigo: code,
                     imagem: `https://deckofcardsapi.com/static/img/${code}.png`,
@@ -134,24 +192,56 @@ export default class DeckService {
             [cartas[i], cartas[j]] = [cartas[j], cartas[i]];
         }
 
+        return cartas;
+    }
+
+    static #criarBaralhoLocal() {
+        const deckId = `local_deck_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        const cartas = this.#construirCartasEmbaralhadas();
         localDecks.set(deckId, cartas);
+        usedCodesByDeck.set(deckId, new Set());
         return deckId;
     }
 
     static #comprarDoBaralhoLocal(deckId, count = 1) {
-        let deck = localDecks.get(deckId);
-        if (!deck || deck.length < count) {
-            // Se não existir ou acabar, gera novo baralho local
-            const novoId = this.#criarBaralhoLocal();
-            deck = localDecks.get(novoId);
-            if (deckId) localDecks.set(deckId, deck);
+        const usedSet = (deckId && usedCodesByDeck.get(deckId)) || new Set();
+        if (deckId && !usedCodesByDeck.has(deckId)) {
+            usedCodesByDeck.set(deckId, usedSet);
         }
 
-        const compradas = deck.splice(0, count);
+        let deck = deckId ? localDecks.get(deckId) : null;
+        if (!deck) {
+            deck = this.#construirCartasEmbaralhadas(usedSet);
+            if (deckId) {
+                localDecks.set(deckId, deck);
+            }
+        }
+
+        const compradas = [];
+        while (compradas.length < count) {
+            if (deck.length === 0) {
+                if (usedSet.size >= 52) {
+                    usedSet.clear();
+                }
+                deck = this.#construirCartasEmbaralhadas(usedSet);
+                if (deckId) {
+                    localDecks.set(deckId, deck);
+                }
+            }
+
+            const carta = deck.shift();
+            if (!carta) break;
+            if (usedSet.has(carta.codigo)) {
+                continue;
+            }
+            usedSet.add(carta.codigo);
+            compradas.push(carta);
+        }
+
         return compradas;
     }
 
-    static async #fetchComTimeout(url, options = {}, timeoutMs = 3000, retentativas = 1) {
+    static async #fetchComTimeout(url, options = {}, timeoutMs = 1800, retentativas = 0) {
         for (let i = 0; i <= retentativas; i++) {
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), timeoutMs);

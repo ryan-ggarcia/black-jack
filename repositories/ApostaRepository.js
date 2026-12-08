@@ -31,6 +31,22 @@ export default class ApostaRepository {
         return aposta;
     }
 
+    async somarValor(parId, rodId, valorAdicional) {
+        const valorNorm = Math.round(Number(valorAdicional) * 100) / 100;
+        if (!Number.isFinite(valorNorm) || valorNorm <= 0) {
+            return null;
+        }
+
+        const sql = `
+            UPDATE tb_aposta
+            SET apo_valor = apo_valor + ?
+            WHERE par_id = ? AND rod_id = ?
+        `;
+        const atualizado = await this.#db.ExecutaComandoNonQuery(sql, [valorNorm, parId, rodId]);
+        if (!atualizado) return null;
+        return this.buscarPorParticipanteERodada(parId, rodId);
+    }
+
     async buscarPorParticipanteERodada(parId, rodId) {
         const sql = `
             SELECT apo_id, apo_valor, par_id, rod_id
@@ -39,7 +55,7 @@ export default class ApostaRepository {
             LIMIT 1
         `;
         const rows = await this.#db.ExecutaComando(sql, [parId, rodId]);
-        if (!rows || rows.length === 0) return null;
+        if (!Array.isArray(rows) || rows.length === 0) return null;
         const r = rows[0];
         return new Aposta(r.apo_id, r.apo_valor, r.par_id, r.rod_id);
     }
@@ -53,6 +69,7 @@ export default class ApostaRepository {
             WHERE a.rod_id = ?
         `;
         const rows = await this.#db.ExecutaComando(sql, [rodId]);
+        if (!Array.isArray(rows)) return [];
         return rows.map((r) => ({
             id: r.apo_id,
             valor: Number(r.apo_valor),

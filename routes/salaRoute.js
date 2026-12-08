@@ -8,6 +8,7 @@ router.use(authMiddleware);
 
 router.post('/', SalaController.criar);
 router.get('/', SalaController.listar);
+router.get('/minhas', SalaController.listarMinhas);
 router.get('/:id', SalaController.obterPorId);
 router.post('/:id/entrar', SalaController.entrar);
 router.post('/:id/sair', SalaController.sair);

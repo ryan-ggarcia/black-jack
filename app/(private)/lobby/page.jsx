@@ -4,39 +4,100 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '../../context/AuthContext';
+import { useEconomia } from '../../context/EconomiaContext';
 import AppHeader from '../../components/AppHeader';
 import AppFooter from '../../components/AppFooter';
+import { API_BASE_URL } from '../../utils/apiConfig';
+import { formatarMoedaBRL } from '../../utils/blackjackMath';
+
+const PRESETS_RODADAS = [
+    { id: 'ilimitada', label: 'Ilimitada', valor: null },
+    { id: '3', label: '3', valor: 3 },
+    { id: '5', label: '5', valor: 5 },
+    { id: '10', label: '10', valor: 10 },
+    { id: '20', label: '20', valor: 20 },
+    { id: 'personalizado', label: 'Personalizado', valor: 'custom' }
+];
+
+function resolverPresencaBadge(participante) {
+    if (participante?.dtSaida || participante?.statusPresenca === 'saiu') {
+        return { className: 'pill-neutral', label: 'Saiu' };
+    }
+    if (participante?.statusPresenca === 'jogando' || participante?.jogandoAgora === true) {
+        return { className: 'pill-success', label: 'Jogando agora' };
+    }
+    if (participante?.statusPresenca === 'aguardando') {
+        return { className: 'pill-lavender', label: 'Aguardando' };
+    }
+    return { className: 'pill-warning', label: 'Ausente' };
+}
+
+function formatarRodadasBadge(sala) {
+    if (sala?.maxRodadas === null || sala?.maxRodadas === undefined) {
+        return 'Rodadas ilimitadas';
+    }
+    const realizadas = Number(sala.rodadasRealizadas || 0);
+    return `Rodadas: ${realizadas} / ${sala.maxRodadas}`;
+}
 
 export default function LobbyPage() {
     const { usuario, token, estaAutenticado, carregando } = useAuth();
+    const {
+        economia,
+        resgatando,
+        countdownFormatado,
+        podeResgatarLive,
+        carregarEconomia,
+        resgatarFichas,
+        abrirModal: abrirModalEconomia
+    } = useEconomia();
     const router = useRouter();
 
     const [salas, setSalas] = useState([]);
+    const [minhasSalas, setMinhasSalas] = useState([]);
     const [buscando, setBuscando] = useState(true);
     const [filtro, setFiltro] = useState('todas');
+
     const [modalCriarAberto, setModalCriarAberto] = useState(false);
     const [nomeNovaSala, setNomeNovaSala] = useState('');
+    const [presetRodadas, setPresetRodadas] = useState('ilimitada');
+    const [rodadasCustom, setRodadasCustom] = useState('8');
+    const [erroModal, setErroModal] = useState('');
     const [criando, setCriando] = useState(false);
+
     const [codigoEntrada, setCodigoEntrada] = useState('');
     const [erro, setErro] = useState('');
+    const [feedbackEconomia, setFeedbackEconomia] = useState(null);
 
     const carregarSalas = useCallback(async () => {
         if (!token) return;
         setBuscando(true);
         try {
-            const res = await fetch('http://localhost:5000/api/salas', {
-                headers: { Authorization: `Bearer ${token}` }
-            });
-            const data = await res.json();
-            if (res.ok) {
-                setSalas(data.salas || []);
+            const headers = { Authorization: `Bearer ${token}` };
+            const [resTodas, resMinhas] = await Promise.all([
+                fetch(`${API_BASE_URL}/api/salas`, { headers }),
+                fetch(`${API_BASE_URL}/api/salas/minhas`, { headers }).catch(() => null)
+            ]);
+
+            const dataTodas = await resTodas.json().catch(() => ({}));
+            if (resTodas.ok) {
+                setSalas(Array.isArray(dataTodas.salas) ? dataTodas.salas : []);
             }
+
+            if (resMinhas) {
+                const dataMinhas = await resMinhas.json().catch(() => ({}));
+                if (resMinhas.ok) {
+                    setMinhasSalas(Array.isArray(dataMinhas.salas) ? dataMinhas.salas : []);
+                }
+            }
+
+            carregarEconomia({ silencioso: true });
         } catch (err) {
             console.error('Erro ao listar salas:', err);
         } finally {
             setBuscando(false);
         }
-    }, [token]);
+    }, [token, carregarEconomia]);
 
     useEffect(() => {
         if (!carregando && !estaAutenticado) {
@@ -60,22 +121,72 @@ export default function LobbyPage() {
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [modalCriarAberto]);
 
+    const abrirModalCriar = () => {
+        setErroModal('');
+        setModalCriarAberto(true);
+    };
+
+    const handleResgateRapido = async () => {
+        setFeedbackEconomia(null);
+        const res = await resgatarFichas();
+        setFeedbackEconomia({
+            tipo: res.ok ? 'sucesso' : 'erro',
+            texto: res.mensagem
+        });
+    };
+
+    const resolverMaxRodadas = () => {
+        if (presetRodadas === 'ilimitada') return { valido: true, valor: null };
+        if (presetRodadas === 'personalizado') {
+            const raw = String(rodadasCustom || '').trim();
+            if (!raw || !/^\d+$/.test(raw)) {
+                return {
+                    valido: false,
+                    mensagem: 'Informe um número inteiro entre 1 e 50 para o limite de rodadas.'
+                };
+            }
+            const num = Number(raw);
+            if (!Number.isInteger(num) || num < 1 || num > 50) {
+                return {
+                    valido: false,
+                    mensagem: 'O limite personalizado deve ser um número inteiro entre 1 e 50.'
+                };
+            }
+            return { valido: true, valor: num };
+        }
+        const preset = PRESETS_RODADAS.find((p) => p.id === presetRodadas);
+        return { valido: true, valor: preset ? preset.valor : null };
+    };
+
     const handleCriarSala = async (e) => {
         e.preventDefault();
-        if (!nomeNovaSala.trim()) return;
+        if (!nomeNovaSala.trim()) {
+            setErroModal('Informe um nome para a sala.');
+            return;
+        }
+
+        const resolucao = resolverMaxRodadas();
+        if (!resolucao.valido) {
+            setErroModal(resolucao.mensagem);
+            return;
+        }
 
         setCriando(true);
+        setErroModal('');
         setErro('');
         try {
-            const res = await fetch('http://localhost:5000/api/salas', {
+            const res = await fetch(`${API_BASE_URL}/api/salas`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     Authorization: `Bearer ${token}`
                 },
-                body: JSON.stringify({ nome: nomeNovaSala.trim() })
+                body: JSON.stringify({
+                    nome: nomeNovaSala.trim(),
+                    maxRodadas: resolucao.valor
+                })
             });
-            const data = await res.json();
+            const data = await res.json().catch(() => ({}));
 
             if (!res.ok) {
                 throw new Error(data.mensagem || 'Falha ao criar sala.');
@@ -83,9 +194,10 @@ export default function LobbyPage() {
 
             setModalCriarAberto(false);
             setNomeNovaSala('');
+            setPresetRodadas('ilimitada');
             router.push(`/mesa/${data.sala.id}`);
         } catch (err) {
-            setErro(err.message);
+            setErroModal(err.message);
         } finally {
             setCriando(false);
         }
@@ -98,11 +210,11 @@ export default function LobbyPage() {
 
         setErro('');
         try {
-            const res = await fetch(`http://localhost:5000/api/salas/${idLimpo}/entrar`, {
+            const res = await fetch(`${API_BASE_URL}/api/salas/${idLimpo}/entrar`, {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${token}` }
             });
-            const data = await res.json();
+            const data = await res.json().catch(() => ({}));
 
             if (!res.ok) {
                 throw new Error(data.mensagem || 'Sala não encontrada.');
@@ -116,16 +228,22 @@ export default function LobbyPage() {
 
     if (carregando || !estaAutenticado) {
         return (
-            <div className="page-shell" style={{ alignItems: 'center', justifyContent: 'center' }}>
-                <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>
-                    Carregando dados da sessão...
-                </p>
+            <div className="page-shell page-shell-center">
+                <p className="loading-copy">Carregando dados da sessão...</p>
             </div>
         );
     }
 
     const salasComJogadores = salas.filter((s) => Number(s.totalJogadores) > 0);
-    const salasFiltradas = filtro === 'com_jogadores' ? salasComJogadores : salas;
+    const salasFiltradas = filtro === 'minhas'
+        ? minhasSalas
+        : filtro === 'com_jogadores'
+            ? salasComJogadores
+            : salas;
+
+    const fichasAtuais = Number(economia?.fichas ?? 0);
+    const moedas21Atuais = Number(economia?.moedas21 ?? 0);
+    const valorResgate = Number(economia?.valorResgate ?? 400);
 
     return (
         <div className="page-shell">
@@ -136,18 +254,10 @@ export default function LobbyPage() {
                     {/* Saudação + Status */}
                     <div className="lobby-header-row">
                         <div>
-                            <h1
-                                style={{
-                                    fontSize: 'clamp(1.625rem, 3vw, 2.125rem)',
-                                    fontWeight: 800,
-                                    letterSpacing: '-0.025em',
-                                    color: 'var(--text-primary)',
-                                    marginBottom: '4px'
-                                }}
-                            >
+                            <h1 className="lobby-greeting-title">
                                 Bom jogo, {usuario?.nome}.
                             </h1>
-                            <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>
+                            <p className="lobby-greeting-sub">
                                 Escolha uma mesa disponível para jogar ou crie sua própria sala privada.
                             </p>
                         </div>
@@ -158,39 +268,90 @@ export default function LobbyPage() {
                         </span>
                     </div>
 
+                    {/* Bloco Resumo da Economia */}
+                    <section className="surface-card lobby-economy-strip" aria-label="Resumo de Fichas e Moedas 21">
+                        <div className="lobby-economy-metrics">
+                            <div className="lobby-economy-metric">
+                                <span className="lobby-economy-label">Fichas disponíveis</span>
+                                <strong className="lobby-economy-value tabular-nums">
+                                    R$ {formatarMoedaBRL(fichasAtuais)}
+                                </strong>
+                            </div>
+
+                            <div className="lobby-economy-divider" aria-hidden="true" />
+
+                            <div className="lobby-economy-metric">
+                                <span className="lobby-economy-label">Moedas 21</span>
+                                <strong className="lobby-economy-value lobby-economy-coin tabular-nums">
+                                    {moedas21Atuais.toLocaleString('pt-BR')} {moedas21Atuais === 1 ? 'moeda' : 'moedas'}
+                                </strong>
+                            </div>
+
+                            <div className="lobby-economy-divider hide-mobile" aria-hidden="true" />
+
+                            <div className="lobby-economy-metric">
+                                <span className="lobby-economy-label">Resgate 12h</span>
+                                <span className={`pill tabular-nums ${podeResgatarLive ? 'pill-success' : 'pill-neutral'}`}>
+                                    <span className="status-dot" aria-hidden="true" />
+                                    {podeResgatarLive ? `+${valorResgate} disponível` : `Em ${countdownFormatado}`}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="lobby-economy-actions">
+                            {podeResgatarLive && (
+                                <button
+                                    type="button"
+                                    onClick={handleResgateRapido}
+                                    disabled={resgatando}
+                                    className="btn btn-primary btn-sm tabular-nums"
+                                >
+                                    {resgatando ? 'Resgatando...' : `Resgatar +${valorResgate} fichas`}
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={abrirModalEconomia}
+                                className="btn btn-soft btn-sm"
+                            >
+                                Loja 21
+                            </button>
+                            <Link href="/fichas" className="btn btn-secondary btn-sm">
+                                <span>Fichas</span>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <path d="M5 12h14" />
+                                    <path d="m12 5 7 7-7 7" />
+                                </svg>
+                            </Link>
+                        </div>
+                    </section>
+
+                    {feedbackEconomia && (
+                        <div
+                            className={`${feedbackEconomia.tipo === 'sucesso' ? 'alert-success' : 'alert-error'} lobby-feedback-alert`}
+                            role={feedbackEconomia.tipo === 'sucesso' ? 'status' : 'alert'}
+                        >
+                            <span>{feedbackEconomia.texto}</span>
+                        </div>
+                    )}
+
                     {/* Banner Principal Royal Cobalt */}
                     <section className="banner-brand lobby-banner" aria-label="Criar nova mesa">
                         <div>
-                            <p
-                                style={{
-                                    fontSize: 'var(--text-xs)',
-                                    fontWeight: 800,
-                                    letterSpacing: '0.08em',
-                                    textTransform: 'uppercase',
-                                    color: 'var(--text-on-brand-muted)',
-                                    marginBottom: '6px'
-                                }}
-                            >
+                            <p className="banner-eyebrow">
                                 PRONTO PARA JOGAR
                             </p>
-                            <h2
-                                style={{
-                                    fontSize: 'clamp(1.375rem, 2.5vw, 1.875rem)',
-                                    fontWeight: 800,
-                                    color: 'var(--text-on-brand)',
-                                    marginBottom: '6px'
-                                }}
-                            >
+                            <h2 className="lobby-banner-title">
                                 Sua mesa está esperando.
                             </h2>
-                            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-on-brand-muted)', maxWidth: '54ch' }}>
-                                Entre em uma sala aberta ou abra uma nova mesa para convidar seus amigos para a próxima rodada.
+                            <p className="lobby-banner-copy">
+                                Entre em uma sala aberta ou abra uma nova mesa com limite de rodadas personalizado para seus amigos.
                             </p>
                         </div>
 
                         <button
                             type="button"
-                            onClick={() => setModalCriarAberto(true)}
+                            onClick={abrirModalCriar}
                             className="btn btn-white btn-lg"
                         >
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -202,8 +363,8 @@ export default function LobbyPage() {
                     </section>
 
                     {erro && (
-                        <div className="alert-error" role="alert" style={{ marginBottom: 'var(--space-6)' }}>
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+                        <div className="alert-error lobby-feedback-alert" role="alert">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                 <circle cx="12" cy="12" r="10" />
                                 <path d="M12 8v4" />
                                 <path d="M12 16h.01" />
@@ -231,11 +392,19 @@ export default function LobbyPage() {
                             >
                                 Com jogadores ({salasComJogadores.length})
                             </button>
+                            <button
+                                type="button"
+                                onClick={() => setFiltro('minhas')}
+                                className={`filter-pill tabular-nums ${filtro === 'minhas' ? 'filter-pill-active' : ''}`}
+                                aria-pressed={filtro === 'minhas'}
+                            >
+                                Minhas salas ({minhasSalas.length})
+                            </button>
                         </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-                            <form onSubmit={handleEntrarPorCodigo} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                                <label htmlFor="codigo-sala-input" style={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0, 0, 0, 0)' }}>
+                        <div className="lobby-actions-right">
+                            <form onSubmit={handleEntrarPorCodigo} className="lobby-code-form">
+                                <label htmlFor="codigo-sala-input" className="sr-only">
                                     Entrar pelo ID da mesa
                                 </label>
                                 <input
@@ -245,8 +414,7 @@ export default function LobbyPage() {
                                     placeholder="ID da mesa..."
                                     value={codigoEntrada}
                                     onChange={(e) => setCodigoEntrada(e.target.value)}
-                                    className="field-input tabular-nums"
-                                    style={{ width: '140px', minHeight: '40px', padding: '8px 12px', fontSize: 'var(--text-sm)' }}
+                                    className="field-input lobby-code-input tabular-nums"
                                 />
                                 <button type="submit" className="btn btn-secondary btn-sm">
                                     Entrar
@@ -272,32 +440,52 @@ export default function LobbyPage() {
 
                     {/* Grade de Salas */}
                     {buscando ? (
-                        <div className="surface-card" style={{ textAlign: 'center', padding: 'var(--space-12) var(--space-6)', color: 'var(--text-secondary)' }}>
+                        <div className="surface-card lobby-empty-card">
                             Buscando salas disponíveis...
                         </div>
                     ) : salasFiltradas.length === 0 ? (
-                        <div className="surface-card" style={{ textAlign: 'center', padding: 'var(--space-12) var(--space-6)' }}>
-                            <div
-                                className="feature-icon-box"
-                                style={{ margin: '0 auto var(--space-4)' }}
-                            >
+                        <div className="surface-card lobby-empty-card">
+                            <div className="feature-icon-box lobby-empty-icon">
                                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                     <rect x="4" y="4" width="12" height="16" rx="2" />
                                     <path d="M8 2h10a2 2 0 0 1 2 2v14" />
                                 </svg>
                             </div>
-                            <h3 style={{ fontSize: 'var(--text-xl)', fontWeight: 700, color: 'var(--text-primary)', marginBottom: 'var(--space-2)' }}>
-                                {salas.length === 0 ? 'Nenhuma mesa aberta no momento' : 'Nenhuma sala com jogadores ativos'}
+                            <h3 className="lobby-empty-title">
+                                {filtro === 'minhas'
+                                    ? 'Você ainda não criou ou entrou em nenhuma sala'
+                                    : salas.length === 0
+                                        ? 'Nenhuma mesa aberta no momento'
+                                        : 'Nenhuma sala com jogadores ativos'}
                             </h3>
-                            <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginBottom: 'var(--space-6)' }}>
-                                {salas.length === 0
-                                    ? 'Abra uma nova mesa agora e convide outros participantes.'
-                                    : 'Veja todas as salas disponíveis ou crie uma nova mesa.'}
+                            <p className="lobby-empty-desc">
+                                {filtro === 'minhas'
+                                    ? 'Crie sua própria mesa privada ou entre em qualquer sala disponível.'
+                                    : salas.length === 0
+                                        ? 'Abra uma nova mesa agora e convide outros participantes.'
+                                        : 'Veja todas as salas disponíveis ou crie uma nova mesa.'}
                             </p>
-                            {salas.length === 0 ? (
+                            {filtro === 'minhas' ? (
+                                <div className="lobby-empty-actions">
+                                    <button
+                                        type="button"
+                                        onClick={abrirModalCriar}
+                                        className="btn btn-primary"
+                                    >
+                                        Criar nova mesa
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setFiltro('todas')}
+                                        className="btn btn-secondary"
+                                    >
+                                        Explorar todas as salas
+                                    </button>
+                                </div>
+                            ) : salas.length === 0 ? (
                                 <button
                                     type="button"
-                                    onClick={() => setModalCriarAberto(true)}
+                                    onClick={abrirModalCriar}
                                     className="btn btn-primary"
                                 >
                                     Abrir mesa agora
@@ -316,59 +504,110 @@ export default function LobbyPage() {
                         <div className="rooms-grid">
                             {salasFiltradas.map((sala) => {
                                 const totalAtivos = Number(sala.totalJogadores) || 0;
-                                const temJogadores = totalAtivos > 0;
+                                const participantes = Array.isArray(sala.participantes) ? sala.participantes : [];
+                                const alguemJogando = participantes.some(
+                                    (p) => p.statusPresenca === 'jogando' || p.jogandoAgora === true
+                                );
+                                const faseAtiva = ['APOSTAS', 'DISTRIBUICAO', 'TURNOS', 'DEALER'].includes(sala.fase);
+                                const emJogo = faseAtiva || alguemJogando;
+                                const isMinhas = filtro === 'minhas';
+                                const ehCriador = Boolean(sala.ehCriador || (usuario?.id && Number(sala.usuId) === Number(usuario.id)));
 
                                 return (
                                     <article key={sala.id} className="surface-card surface-card-interactive room-card">
                                         <div>
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-4)' }}>
-                                                <span className="pill pill-brand tabular-nums">
-                                                    Mesa #{sala.id}
-                                                </span>
-                                                <span className={`pill ${temJogadores ? 'pill-success' : 'pill-neutral'}`}>
+                                            <div className="room-card-badges">
+                                                <div className="room-card-badges-left">
+                                                    <span className="pill pill-brand tabular-nums">
+                                                        Mesa #{sala.id}
+                                                    </span>
+                                                    {isMinhas && ehCriador && (
+                                                        <span className="pill pill-lavender">Criador</span>
+                                                    )}
+                                                </div>
+                                                <span className={`pill ${emJogo ? 'pill-success' : 'pill-neutral'}`}>
                                                     <span className="status-dot" aria-hidden="true" />
-                                                    {temJogadores ? 'Em jogo' : 'Aberta'}
+                                                    {emJogo ? 'Em jogo' : 'Aguardando'}
                                                 </span>
                                             </div>
 
-                                            <h3
-                                                style={{
-                                                    fontSize: 'var(--text-lg)',
-                                                    fontWeight: 700,
-                                                    color: 'var(--text-primary)',
-                                                    marginBottom: '6px'
-                                                }}
-                                            >
-                                                {sala.nome}
-                                            </h3>
+                                            <h3 className="room-card-title">{sala.nome}</h3>
 
-                                            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginBottom: 'var(--space-4)' }}>
-                                                Criada por <strong style={{ color: 'var(--text-primary)' }}>{sala.criadorNome}</strong>
-                                            </p>
-
-                                            <div
-                                                style={{
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'space-between',
-                                                    paddingTop: 'var(--space-3)',
-                                                    borderTop: '1px solid var(--border-subtle)',
-                                                    fontSize: 'var(--text-xs)',
-                                                    color: 'var(--text-muted)'
-                                                }}
-                                            >
-                                                <span>Jogadores ativos</span>
-                                                <strong className="tabular-nums" style={{ fontSize: 'var(--text-sm)', color: 'var(--text-primary)' }}>
-                                                    {totalAtivos}
-                                                </strong>
+                                            <div className="room-card-meta-row">
+                                                <span className="room-card-creator">
+                                                    Criada por <strong>{sala.criadorNome}</strong>
+                                                </span>
+                                                <span className="pill pill-neutral tabular-nums">
+                                                    {formatarRodadasBadge(sala)}
+                                                </span>
                                             </div>
+
+                                            {/* Participantes da mesa */}
+                                            {(isMinhas || participantes.length > 0) && (
+                                                <div className="room-participants-box">
+                                                    <div className="room-participants-header">
+                                                        <span className="room-participants-title">
+                                                            Participantes da mesa
+                                                        </span>
+                                                        <span className="room-participants-count tabular-nums">
+                                                            {totalAtivos} {totalAtivos === 1 ? 'ativo' : 'ativos'}
+                                                        </span>
+                                                    </div>
+
+                                                    {participantes.length === 0 ? (
+                                                        <p className="room-participants-empty">
+                                                            Ninguém jogando no momento
+                                                        </p>
+                                                    ) : (
+                                                        <>
+                                                            {!alguemJogando && isMinhas && (
+                                                                <p className="room-participants-idle-note">
+                                                                    Ninguém jogando no momento
+                                                                </p>
+                                                            )}
+                                                            <ul className="room-participants-list">
+                                                                {participantes.map((p) => {
+                                                                    const badge = resolverPresencaBadge(p);
+                                                                    return (
+                                                                        <li key={p.parId || p.usuId} className="room-participant-item">
+                                                                            <div className="room-participant-left">
+                                                                                <span className={`pill room-presence-pill ${badge.className}`}>
+                                                                                    <span className="status-dot" aria-hidden="true" />
+                                                                                    {badge.label}
+                                                                                </span>
+                                                                                <span className="room-participant-name">
+                                                                                    {p.usuNome}
+                                                                                </span>
+                                                                            </div>
+                                                                            {typeof p.saldo === 'number' && !Number.isNaN(p.saldo) && (
+                                                                                <span className="room-participant-balance tabular-nums">
+                                                                                    R$ {formatarMoedaBRL(p.saldo)}
+                                                                                </span>
+                                                                            )}
+                                                                        </li>
+                                                                    );
+                                                                })}
+                                                            </ul>
+                                                        </>
+                                                    )}
+                                                </div>
+                                            )}
+
+                                            {!isMinhas && participantes.length === 0 && (
+                                                <div className="room-card-players-summary">
+                                                    <span>Jogadores ativos</span>
+                                                    <strong className="tabular-nums room-card-players-count">
+                                                        {totalAtivos}
+                                                    </strong>
+                                                </div>
+                                            )}
                                         </div>
 
                                         <Link
                                             href={`/mesa/${sala.id}`}
-                                            className={`btn btn-full ${temJogadores ? 'btn-primary' : 'btn-soft'}`}
+                                            className={`btn btn-full ${emJogo ? 'btn-primary' : 'btn-soft'}`}
                                         >
-                                            <span>Entrar na sala</span>
+                                            <span>{isMinhas ? 'Acessar sala' : 'Entrar na sala'}</span>
                                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                                 <path d="M5 12h14" />
                                                 <path d="m12 5 7 7-7 7" />
@@ -400,22 +639,20 @@ export default function LobbyPage() {
                         aria-modal="true"
                         aria-labelledby="modal-criar-sala-titulo"
                     >
-                        <h3
-                            id="modal-criar-sala-titulo"
-                            style={{
-                                fontSize: 'var(--text-2xl)',
-                                fontWeight: 800,
-                                color: 'var(--text-primary)',
-                                marginBottom: '6px'
-                            }}
-                        >
+                        <h3 id="modal-criar-sala-titulo" className="modal-create-title">
                             Criar nova mesa
                         </h3>
-                        <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginBottom: 'var(--space-6)' }}>
-                            Defina o nome da sua sala de Blackjack para começar a rodada.
+                        <p className="modal-create-subtitle">
+                            Defina o nome e o limite de rodadas da sua sala de Blackjack.
                         </p>
 
-                        <form onSubmit={handleCriarSala} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
+                        {erroModal && (
+                            <div className="alert-error modal-create-alert" role="alert">
+                                <span>{erroModal}</span>
+                            </div>
+                        )}
+
+                        <form onSubmit={handleCriarSala} className="modal-create-form" noValidate>
                             <div className="field-group">
                                 <label htmlFor="nova-sala-nome" className="field-label">
                                     Nome da mesa
@@ -432,7 +669,65 @@ export default function LobbyPage() {
                                 />
                             </div>
 
-                            <div style={{ display: 'flex', gap: 'var(--space-3)', justifyContent: 'flex-end', marginTop: 'var(--space-2)' }}>
+                            <div className="field-group">
+                                <span className="field-label" id="rodadas-selector-label">
+                                    Quantidade de rodadas da sala
+                                </span>
+                                <div
+                                    className="rounds-presets-grid"
+                                    role="group"
+                                    aria-labelledby="rodadas-selector-label"
+                                >
+                                    {PRESETS_RODADAS.map((preset) => {
+                                        const ativo = presetRodadas === preset.id;
+                                        return (
+                                            <button
+                                                key={preset.id}
+                                                type="button"
+                                                onClick={() => {
+                                                    setPresetRodadas(preset.id);
+                                                    setErroModal('');
+                                                }}
+                                                className={`filter-pill tabular-nums ${ativo ? 'filter-pill-active' : ''}`}
+                                                aria-pressed={ativo}
+                                            >
+                                                {preset.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                {presetRodadas === 'personalizado' && (
+                                    <div className="rounds-custom-wrap">
+                                        <label htmlFor="nova-sala-rodadas" className="rounds-custom-hint">
+                                            Número de rodadas (1 a 50)
+                                        </label>
+                                        <input
+                                            id="nova-sala-rodadas"
+                                            type="number"
+                                            min="1"
+                                            max="50"
+                                            step="1"
+                                            required
+                                            value={rodadasCustom}
+                                            onChange={(e) => {
+                                                setRodadasCustom(e.target.value);
+                                                setErroModal('');
+                                            }}
+                                            className="field-input tabular-nums"
+                                            placeholder="Ex: 8"
+                                        />
+                                    </div>
+                                )}
+
+                                <p className="rounds-helper-note">
+                                    {presetRodadas === 'ilimitada'
+                                        ? 'A sala permanecerá aberta sem limite fixo de rodadas.'
+                                        : 'Ao atingir a última rodada, a mesa encerra automaticamente após a apuração.'}
+                                </p>
+                            </div>
+
+                            <div className="modal-create-actions">
                                 <button
                                     type="button"
                                     onClick={() => setModalCriarAberto(false)}
