@@ -85,6 +85,7 @@ export default function MesaPage({ params }) {
         rodId: null,
         maxRodadas: null,
         rodadasRealizadas: 0,
+        maxJogadores: null,
         limiteRodadasAtingido: false
     });
     const [estadoMensagem, setEstadoMensagem] = useState('');
@@ -207,6 +208,7 @@ export default function MesaPage({ params }) {
                 rodadasRealizadas: dados.rodadasRealizadas !== undefined
                     ? Number(dados.rodadasRealizadas)
                     : prev.rodadasRealizadas,
+                maxJogadores: dados.maxJogadores !== undefined ? Number(dados.maxJogadores) : prev.maxJogadores,
                 limiteRodadasAtingido: dados.limiteRodadasAtingido !== undefined
                     ? limiteAtingido
                     : prev.limiteRodadasAtingido
@@ -916,6 +918,7 @@ export default function MesaPage({ params }) {
         (r) => r.usuId === usuario?.id || (participanteLogado && r.parId === participanteLogado.parId)
     );
 
+    const maxJogadoresEfetivo = Number(estadoMesa.maxJogadores ?? salaInfo?.maxJogadores ?? 12);
     const maxRodadasEfetivo = estadoMesa.maxRodadas ?? salaInfo?.maxRodadas ?? null;
     const rodadasRealizadasEfetivo = Number(estadoMesa.rodadasRealizadas ?? salaInfo?.rodadasRealizadas ?? 0);
     const limiteRodadasAtingido = Boolean(
@@ -1021,7 +1024,7 @@ export default function MesaPage({ params }) {
 
                     <div className="table-subbar-group">
                         <span className="tabular-nums table-subbar-meta">
-                            {estadoMesa.jogadores.length} {estadoMesa.jogadores.length === 1 ? 'jogador' : 'jogadores'}
+                            {estadoMesa.jogadores.length} / {maxJogadoresEfetivo} {maxJogadoresEfetivo === 1 ? 'jogador' : 'jogadores'}
                         </span>
                         {maxRodadasEfetivo !== null && Number(maxRodadasEfetivo) > 0 ? (
                             <span

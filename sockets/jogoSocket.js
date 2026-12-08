@@ -3,6 +3,7 @@ import BlackjackManager from './blackjackManager.js';
 import ParticipanteRepository from '../repositories/ParticipanteRepository.js';
 import SalaRepository from '../repositories/SalaRepository.js';
 import SalaExpirationService from '../services/salaExpirationService.js';
+import SalaMetaService from '../services/salaMetaService.js';
 import EconomiaService from '../services/economiaService.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'fipp21_secret_key_super_segura_jwt_2025_blackjack';
@@ -58,6 +59,21 @@ export default function jogoSocket(io) {
                     return;
                 }
 
+                const partRepo = new ParticipanteRepository();
+                const metaSala = SalaMetaService.obterMetaSala(idSala);
+                const jaParticipa = await partRepo.buscarAtivoPorUsuarioESala(socket.usuario.id, idSala);
+                if (!jaParticipa) {
+                    const ativosNaSala = await partRepo.listarAtivosPorSala(idSala);
+                    if (ativosNaSala.length >= metaSala.maxJogadores) {
+                        socket.emit('sala_encerrada', {
+                            salId: idSala,
+                            motivo: 'sala_lotada',
+                            mensagem: `Esta sala atingiu o limite máximo de ${metaSala.maxJogadores} ${metaSala.maxJogadores === 1 ? 'jogador' : 'jogadores'}.`
+                        });
+                        return;
+                    }
+                }
+
                 if (socket.salIdAtual && Number(socket.salIdAtual) !== idSala) {
                     socket.leave(`sala_${socket.salIdAtual}`);
                     BlackjackManager.removerConexaoSala(socket.salIdAtual, socket.usuario.id, socket.id);
@@ -70,7 +86,6 @@ export default function jogoSocket(io) {
                 socket.salIdAtual = idSala;
                 BlackjackManager.registrarConexaoSala(idSala, socket.usuario.id, socket.id);
 
-                const partRepo = new ParticipanteRepository();
                 const saldoInicial = EconomiaService.obterFichas(socket.usuario.id);
                 // Garante que o participante está registrado como ativo
                 await partRepo.entrar(idSala, socket.usuario.id, saldoInicial);
