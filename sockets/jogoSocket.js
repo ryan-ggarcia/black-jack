@@ -170,11 +170,14 @@ export default function jogoSocket(io) {
         });
 
         // Sair da sala
-        socket.on('sair_sala', async (payload = {}) => {
+        socket.on('sair_sala', async (payload = {}, ack) => {
             try {
                 const { salId } = payload || {};
                 const idSala = Number(salId || socket.salIdAtual);
-                if (!Number.isInteger(idSala) || idSala <= 0) return;
+                if (!Number.isInteger(idSala) || idSala <= 0) {
+                    if (typeof ack === 'function') ack({ sucesso: true });
+                    return;
+                }
 
                 limparGraceTimer(idSala, socket.usuario.id);
 
@@ -188,6 +191,7 @@ export default function jogoSocket(io) {
                 const salaRepo = new SalaRepository();
                 const salaNoBanco = await salaRepo.buscarPorId(idSala);
                 if (!temEstadoMemoria && !salaNoBanco) {
+                    if (typeof ack === 'function') ack({ sucesso: true });
                     return;
                 }
 
@@ -196,8 +200,10 @@ export default function jogoSocket(io) {
                 BlackjackManager.registrarMovimentacao(idSala);
 
                 await BlackjackManager.jogadorSaiu(io, idSala, socket.usuario.id);
+                if (typeof ack === 'function') ack({ sucesso: true });
             } catch (err) {
                 console.error('[Socket sair_sala erro]:', err.message);
+                if (typeof ack === 'function') ack({ sucesso: false, mensagem: err.message });
             }
         });
 

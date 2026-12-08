@@ -73,7 +73,8 @@ export default function MesaPage({ params }) {
         parar,
         dobrar,
         solicitarProximaRodada,
-        sairSala
+        sairSala,
+        sairSalaConfirmado
     } = useSocket();
 
     const [salaInfo, setSalaInfo] = useState(null);
@@ -215,8 +216,17 @@ export default function MesaPage({ params }) {
             }));
 
             const meuJogador = listaJogadores.find((j) => j.usuId === usuarioIdRef.current);
-            if (meuJogador && typeof meuJogador.totalMoedas21 === 'number') {
-                sincronizarMesaEconomia({ totalMoedas21: meuJogador.totalMoedas21 });
+            if (meuJogador) {
+                const payloadSync = {};
+                if (typeof meuJogador.totalMoedas21 === 'number') {
+                    payloadSync.totalMoedas21 = meuJogador.totalMoedas21;
+                }
+                if (meuJogador.saldo != null && !Number.isNaN(Number(meuJogador.saldo))) {
+                    payloadSync.fichas = Number(meuJogador.saldo);
+                }
+                if (Object.keys(payloadSync).length > 0) {
+                    sincronizarMesaEconomia(payloadSync);
+                }
             }
 
             if (dados.fase === 'FINALIZADA' && dados.ultimoResultado) {
@@ -356,6 +366,9 @@ export default function MesaPage({ params }) {
 
             if (dados.usuId != null && dados.usuId === usuarioIdRef.current) {
                 setEnviandoAposta(false);
+                if (dados.novoSaldo != null && !Number.isNaN(Number(dados.novoSaldo))) {
+                    sincronizarMesaEconomia({ fichas: Number(dados.novoSaldo) });
+                }
                 if (!dados.dobrada && Number(dados.valor) >= 10) {
                     setUltimaApostaConfirmada(Number(dados.valor));
                 }
@@ -870,11 +883,11 @@ export default function MesaPage({ params }) {
         }
     }, [solicitandoProxima, solicitarProximaRodada, salId, mostrarToast]);
 
-    const handleSair = useCallback(() => {
+    const handleSair = useCallback(async () => {
         saiuManualmenteRef.current = true;
-        sairSala(salId);
+        await sairSalaConfirmado(salId);
         router.push('/lobby');
-    }, [sairSala, salId, router]);
+    }, [sairSalaConfirmado, salId, router]);
 
     // Atalhos de teclado H (Pedir), S (Parar) e D (Dobrar) durante o turno do jogador
     useEffect(() => {

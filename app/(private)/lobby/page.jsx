@@ -663,6 +663,7 @@ export default function LobbyPage() {
                                         ) : (
                                             <Link
                                                 href={`/mesa/${sala.id}`}
+                                                prefetch={false}
                                                 className={`btn btn-full ${emJogo ? 'btn-primary' : 'btn-soft'}`}
                                             >
                                                 <span>{isMinhas || usuarioParticipando ? 'Acessar sala' : 'Entrar na sala'}</span>

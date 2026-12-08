@@ -51,8 +51,15 @@ export function ThemeProvider({ children }) {
 
     const setTheme = useCallback((nextTheme) => {
         if (nextTheme !== 'light' && nextTheme !== 'dark') return;
+        const root = document.documentElement;
+        // Evita flash transitório de contraste (ex.: texto claro sobre fundo branco) durante troca de tema
+        root.classList.add('theme-switching');
         setThemeState(nextTheme);
-        document.documentElement.setAttribute('data-theme', nextTheme);
+        root.setAttribute('data-theme', nextTheme);
+        void root.offsetHeight;
+        window.requestAnimationFrame(() => {
+            root.classList.remove('theme-switching');
+        });
         try {
             localStorage.setItem(STORAGE_KEY, nextTheme);
         } catch {

@@ -10,7 +10,7 @@ import HeroCardsArt from './components/HeroCardsArt';
 const FEATURES = [
     {
         title: 'Multiplayer em tempo real',
-        description: 'Ações sincronizadas instantaneamente via WebSockets. Acompanhe apostas, turnos e jogadas de toda a mesa sem recarregar.',
+        description: 'Crie mesas para até 12 jogadores com limite de rodadas configurável e ações sincronizadas instantaneamente via WebSockets.',
         icon: (
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
@@ -21,8 +21,8 @@ const FEATURES = [
         )
     },
     {
-        title: 'Banca inicial garantida',
-        description: 'Todo participante começa com R$ 1.000 em fichas virtuais ao ocupar uma cadeira. Apostas simples a partir de R$ 10 por rodada.',
+        title: 'Fichas, resgate 12h e Moedas 21',
+        description: 'Comece com R$ 1.000 em fichas virtuais, resgate +400 fichas grátis a cada 12h e ganhe Moedas 21 ao cravar 21 pontos para trocar na Loja 21.',
         icon: (
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" />
@@ -63,9 +63,10 @@ export default function Home() {
                             </h1>
 
                             <p className="hero-subtitle">
-                                Participe de salas exclusivas com outros jogadores em tempo real.
-                                Decida entre <strong style={{ color: 'var(--text-primary)' }}>Hit</strong> e{' '}
-                                <strong style={{ color: 'var(--text-primary)' }}>Stand</strong> com ritmo claro,
+                                Participe de salas exclusivas com até 12 jogadores em tempo real.
+                                Decida entre <strong style={{ color: 'var(--text-primary)' }}>Pedir (Hit)</strong>,{' '}
+                                <strong style={{ color: 'var(--text-primary)' }}>Parar (Stand)</strong> e{' '}
+                                <strong style={{ color: 'var(--text-primary)' }}>Dobrar (Double Down)</strong> com ritmo claro,
                                 regras oficiais de cassino e pagamento <strong style={{ color: 'var(--text-primary)' }}>3:2</strong> no Blackjack natural.
                             </p>
 

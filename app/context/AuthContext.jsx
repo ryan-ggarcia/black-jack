@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { API_BASE_URL } from '../utils/apiConfig';
 
@@ -12,23 +12,81 @@ export function AuthProvider({ children }) {
     const [carregando, setCarregando] = useState(true);
     const router = useRouter();
 
-    useEffect(() => {
-        // Recupera token do localStorage ao carregar a página
-        const tokenSalvo = localStorage.getItem('fipp21_token');
-        const usuarioSalvo = localStorage.getItem('fipp21_usuario');
+    const invalidarSessao = useCallback(() => {
+        setToken(null);
+        setUsuario(null);
+        try {
+            localStorage.removeItem('fipp21_token');
+            localStorage.removeItem('fipp21_usuario');
+        } catch {
+            // Ignora indisponibilidade de localStorage
+        }
+    }, []);
 
-        if (tokenSalvo && usuarioSalvo) {
+    useEffect(() => {
+        let ativo = true;
+
+        const restaurarEValidarSessao = async () => {
+            const tokenSalvo = localStorage.getItem('fipp21_token');
+            const usuarioSalvo = localStorage.getItem('fipp21_usuario');
+
+            if (!tokenSalvo || !usuarioSalvo) {
+                if (ativo) setCarregando(false);
+                return;
+            }
+
+            let usuarioParseado = null;
             try {
-                setToken(tokenSalvo);
-                setUsuario(JSON.parse(usuarioSalvo));
+                usuarioParseado = JSON.parse(usuarioSalvo);
             } catch (e) {
                 console.error('Erro ao restaurar sessão:', e);
-                localStorage.removeItem('fipp21_token');
-                localStorage.removeItem('fipp21_usuario');
+                invalidarSessao();
+                if (ativo) setCarregando(false);
+                return;
             }
-        }
-        setCarregando(false);
-    }, []);
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/api/auth/me`, {
+                    headers: { Authorization: `Bearer ${tokenSalvo}` }
+                });
+                if (!ativo) return;
+
+                if (res.status === 401 || res.status === 403) {
+                    invalidarSessao();
+                    setCarregando(false);
+                    return;
+                }
+
+                if (res.ok) {
+                    const data = await res.json().catch(() => null);
+                    const usuarioAtual = data?.usuario || usuarioParseado;
+                    setToken(tokenSalvo);
+                    setUsuario(usuarioAtual);
+                    try {
+                        localStorage.setItem('fipp21_usuario', JSON.stringify(usuarioAtual));
+                    } catch {
+                        // Ignora erro de escrita
+                    }
+                } else {
+                    setToken(tokenSalvo);
+                    setUsuario(usuarioParseado);
+                }
+            } catch {
+                // Em falha momentânea de rede, mantém sessão local restaurada
+                if (ativo) {
+                    setToken(tokenSalvo);
+                    setUsuario(usuarioParseado);
+                }
+            } finally {
+                if (ativo) setCarregando(false);
+            }
+        };
+
+        restaurarEValidarSessao();
+        return () => {
+            ativo = false;
+        };
+    }, [invalidarSessao]);
 
     const login = async (email, senha) => {
         const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
@@ -69,10 +127,7 @@ export function AuthProvider({ children }) {
     };
 
     const logout = () => {
-        setToken(null);
-        setUsuario(null);
-        localStorage.removeItem('fipp21_token');
-        localStorage.removeItem('fipp21_usuario');
+        invalidarSessao();
         router.push('/login');
     };
 
@@ -85,7 +140,8 @@ export function AuthProvider({ children }) {
                 estaAutenticado: !!token,
                 login,
                 registrar,
-                logout
+                logout,
+                invalidarSessao
             }}
         >
             {children}

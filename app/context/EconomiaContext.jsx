@@ -77,7 +77,7 @@ function resolverDeadlineResgate(economia) {
 }
 
 export function EconomiaProvider({ children }) {
-    const { token, usuario, estaAutenticado } = useAuth();
+    const { token, usuario, estaAutenticado, invalidarSessao } = useAuth();
 
     const [economia, setEconomia] = useState(null);
     const [carregando, setCarregando] = useState(false);
@@ -208,6 +208,14 @@ export function EconomiaProvider({ children }) {
             });
             const data = await res.json().catch(() => ({}));
 
+            if (res.status === 401 || res.status === 403) {
+                invalidarSessao?.();
+                setEconomia(null);
+                setDeadlineMs(null);
+                setRestanteMs(0);
+                return null;
+            }
+
             if (!res.ok) {
                 throw new Error(data.mensagem || 'Não foi possível carregar os dados da sua economia.');
             }
@@ -225,7 +233,7 @@ export function EconomiaProvider({ children }) {
         } finally {
             if (!silencioso) setCarregando(false);
         }
-    }, [token, aplicarEconomia]);
+    }, [token, aplicarEconomia, invalidarSessao]);
 
     useEffect(() => {
         if (estaAutenticado && token) {

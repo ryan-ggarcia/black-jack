@@ -450,7 +450,7 @@ select:focus-visible {
   font-size: var(--text-xs);
   font-weight: 700;
   white-space: nowrap;
-  transition: border-color var(--duration-fast) ease, background-color var(--duration-fast) ease;
+  transition: border-color var(--duration-fast) ease, background-color var(--duration-fast) ease, color var(--duration-fast) ease;
 }
 
 .header-economy-btn:hover {
@@ -682,7 +682,8 @@ select:focus-visible {
   font-size: var(--text-xs);
   font-weight: 700;
   transition: background-color var(--duration-fast) ease,
-              border-color var(--duration-fast) ease;
+              border-color var(--duration-fast) ease,
+              color var(--duration-fast) ease;
 }
 
 .btn-icon:hover {
@@ -1485,9 +1486,10 @@ select:focus-visible {
    ========================================================================== */
 .modal-card-economy {
   max-width: 720px;
+  padding: var(--space-6);
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-4);
   max-height: 92dvh;
   overflow-y: auto;
 }
@@ -1557,13 +1559,13 @@ select:focus-visible {
 }
 
 .economy-rescue-card {
-  padding: var(--space-5);
+  padding: var(--space-4) var(--space-5);
   border-radius: var(--radius-lg);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
 .economy-rescue-copy {
@@ -1629,6 +1631,11 @@ select:focus-visible {
 }
 
 .economy-packages-grid-modal {
+  gap: var(--space-3);
+}
+
+.economy-packages-grid-modal .economy-package-card {
+  padding: var(--space-4);
   gap: var(--space-3);
 }
 
@@ -2092,10 +2099,10 @@ select:focus-visible {
   color: var(--text-muted);
 }
 
-/* Toast Flutuante Fixo (Zero Layout Shift) */
+/* Toast Flutuante Fixo (Zero Layout Shift, abaixo do header + subbar) */
 .table-toast {
   position: fixed;
-  top: 76px;
+  top: 120px;
   right: 20px;
   z-index: 90;
   max-width: 420px;
@@ -2162,7 +2169,7 @@ select:focus-visible {
   width: 100%;
   max-width: 1240px;
   margin: 0 auto;
-  padding: var(--space-3) var(--space-6) var(--space-4);
+  padding: var(--space-2) var(--space-6) var(--space-3);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2171,18 +2178,18 @@ select:focus-visible {
 
 .bj-table-felt {
   width: 100%;
-  min-height: clamp(380px, calc(100dvh - 230px), 560px);
+  min-height: clamp(320px, calc(100dvh - 280px), 490px);
   border-radius: 32px 32px 180px 180px;
   overflow: hidden;
   background: var(--table-felt-bg);
   border: 10px solid var(--table-felt-outer);
   box-shadow: inset 0 0 0 2px var(--table-felt-rim), var(--shadow-lg);
-  padding: var(--space-5) var(--space-8) var(--space-6);
+  padding: var(--space-4) var(--space-8) var(--space-5);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
   color: var(--table-felt-text);
   position: relative;
 }
@@ -2678,13 +2685,13 @@ select:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .bet-chips-group {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .bet-input-area {
@@ -2735,9 +2742,9 @@ select:focus-visible {
 }
 
 .bet-amount-input {
-  width: 124px;
-  min-height: 40px;
-  padding: 6px 10px 6px 32px;
+  width: 108px;
+  min-height: 38px;
+  padding: 5px 8px 5px 30px;
   border-radius: var(--radius-sm);
   background-color: var(--input-bg);
   border: 1px solid var(--input-border);
@@ -2765,7 +2772,7 @@ select:focus-visible {
 
 .btn-chip-util {
   min-height: 36px;
-  padding: 4px 10px;
+  padding: 4px 8px;
   border-radius: var(--radius-sm);
   background-color: var(--bg-surface-elevated);
   border: 1px solid var(--border-strong);
@@ -2786,8 +2793,8 @@ select:focus-visible {
 }
 
 .bet-confirm-btn {
-  min-height: 42px;
-  padding: 8px 18px;
+  min-height: 40px;
+  padding: 8px 14px;
 }
 
 .bet-confirmed-state {
@@ -2948,6 +2955,21 @@ select:focus-visible {
    RESPONSIVIDADE
    ========================================================================== */
 @media (max-width: 960px) {
+  .app-header-inner {
+    flex-wrap: wrap;
+    row-gap: 8px;
+    padding: 10px var(--space-4);
+  }
+
+  .app-header-left {
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .header-balance-pill {
+    display: none;
+  }
+
   .hero-grid {
     grid-template-columns: 1fr;
     gap: var(--space-8);
@@ -3045,7 +3067,7 @@ select:focus-visible {
   }
 
   .table-toast {
-    top: 68px;
+    top: 152px;
     left: 16px;
     right: 16px;
     max-width: none;
@@ -3188,6 +3210,12 @@ select:focus-visible {
     padding: 5px 8px;
     gap: 5px;
   }
+}
+
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

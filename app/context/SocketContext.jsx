@@ -94,6 +94,26 @@ export function SocketProvider({ children }) {
         return true;
     }, []);
 
+    const sairSalaConfirmado = useCallback((salId, timeoutMs = 800) => {
+        return new Promise((resolve) => {
+            if (!socketRef.current?.connected) {
+                resolve(false);
+                return;
+            }
+            let finalizado = false;
+            const concluir = (ok) => {
+                if (finalizado) return;
+                finalizado = true;
+                clearTimeout(timer);
+                resolve(ok);
+            };
+            const timer = setTimeout(() => concluir(true), timeoutMs);
+            socketRef.current.emit('sair_sala', { salId: Number(salId) }, () => {
+                concluir(true);
+            });
+        });
+    }, []);
+
     return (
         <SocketContext.Provider
             value={{
@@ -105,7 +125,8 @@ export function SocketProvider({ children }) {
                 parar,
                 dobrar,
                 solicitarProximaRodada,
-                sairSala
+                sairSala,
+                sairSalaConfirmado
             }}
         >
             {children}

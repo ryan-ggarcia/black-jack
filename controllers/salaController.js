@@ -71,7 +71,8 @@ async function enriquecerSalas(salas, usuIdLogado, io) {
             };
         });
 
-        const totalJogadores = participantes.length > 0 ? participantes.length : Number(s.totalJogadores || 0);
+        // Usa a lista enriquecida como fonte única de verdade para evitar divergência TOCTOU entre COUNT(*) e participantes
+        const totalJogadores = participantes.length;
         resultado.push({
             id: s.id,
             nome: s.nome,

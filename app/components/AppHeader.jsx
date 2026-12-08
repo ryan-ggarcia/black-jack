@@ -6,6 +6,7 @@ import BrandMark from './BrandMark';
 import ThemeToggle from './ThemeToggle';
 import { useAuth } from '../context/AuthContext';
 import { useEconomia } from '../context/EconomiaContext';
+import { formatarMoedaBRL } from '../utils/blackjackMath';
 
 function formatarCompacto(valor) {
     return Math.floor(Number(valor || 0)).toLocaleString('pt-BR');
@@ -132,7 +133,7 @@ export default function AppHeader({
                             <div className="pill pill-neutral tabular-nums hide-mobile header-balance-pill">
                                 <span className="header-balance-label">Saldo</span>
                                 <strong className="header-balance-value">
-                                    R$ {tableBalance.toFixed(2)}
+                                    R$ {formatarMoedaBRL(tableBalance)}
                                 </strong>
                             </div>
                         )}

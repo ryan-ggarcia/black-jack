@@ -365,7 +365,7 @@ export default function FichasPage() {
                                                     </span>
                                                     {saldoInsuficiente && (
                                                         <span className="economy-missing-note tabular-nums">
-                                                            Faltam {formatarInteiro(faltam)} {faltam === 1 ? 'moeda' : 'moedas'}
+                                                            {faltam === 1 ? 'Falta' : 'Faltam'} {formatarInteiro(faltam)} {faltam === 1 ? 'moeda' : 'moedas'}
                                                         </span>
                                                     )}
                                                 </div>
