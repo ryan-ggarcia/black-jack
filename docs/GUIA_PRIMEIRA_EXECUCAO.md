@@ -2,7 +2,7 @@
 
 Este guia explica passo a passo como **preparar o ambiente, instalar todas as bibliotecas, configurar o `.env`, inicializar o banco de dados MySQL 8, executar o back-end + front-end e rodar os 85 testes automatizados** em uma máquina limpa.
 
-> **Links relacionados:** [`README.md`](../README.md) · [`apresentação.md`](../apresentação.md) · [`docs/RELATORIO_QA_E2E.md`](RELATORIO_QA_E2E.md) · [`agents.md`](../agents.md)
+> **Links relacionados:** [`README.md`](../README.md) · [`apresentação.md`](../apresentação.md) · [`relatorio_tecnico.md`](../relatorio_tecnico.md) · [`docs/RELATORIO_QA_E2E.md`](RELATORIO_QA_E2E.md) · [`agents.md`](../agents.md)
 
 ---
 

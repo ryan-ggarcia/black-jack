@@ -150,7 +150,7 @@ Ao longo dos ciclos, diferentes modelos foram atribuídos conforme a especialida
 - **Escopo executado:**
   - Remoção definitiva de todos os scripts de workflows e arquivos auxiliares de automação, mantendo este [`agents.md`](agents.md) como registro único.
   - Reorganização documental sob `docs/`: [`docs/GUIA_PRIMEIRA_EXECUCAO.md`](docs/GUIA_PRIMEIRA_EXECUCAO.md) e [`docs/RELATORIO_QA_E2E.md`](docs/RELATORIO_QA_E2E.md).
-  - Reescrita técnica aprofundada de [`apresentação.md`](apresentação.md) (diagramas Mermaid de arquitetura/ER/FSM, matriz de concorrência, contratos REST/WS, matriz de ameaças, roteiro para 5 integrantes e banco de perguntas da banca).
+  - Separação clara da documentação de banca em [`relatorio_tecnico.md`](relatorio_tecnico.md) (arquitetura, banco, concorrência, contratos REST/WS, segurança e defesa técnica) e [`apresentação.md`](apresentação.md) (apresentação dinâmica orientada a regras de negócio, gráficos visuais e comunicação em tempo real).
   - Polimento de [`package.json`](package.json) (script `npm test`), [`.env.example`](.env.example) e [`docker-compose.yml`](docker-compose.yml) (auto-importação de `banco.sql` + healthcheck MySQL 8 + usuário dedicado `fipp21`) para primeira execução sem atrito.
 - **Resultado do gate final:** `85/85` testes (`npm test`) + build de produção `next build` sem erros.
 
@@ -173,7 +173,7 @@ Ao longo dos ciclos, diferentes modelos foram atribuídos conforme a especialida
 
 ## 6. Arquivos-Chave Produzidos e Validados
 
-- **Documentação & Defesa:** [`README.md`](README.md), [`apresentação.md`](apresentação.md), [`agents.md`](agents.md), [`docs/GUIA_PRIMEIRA_EXECUCAO.md`](docs/GUIA_PRIMEIRA_EXECUCAO.md), [`docs/RELATORIO_QA_E2E.md`](docs/RELATORIO_QA_E2E.md).
+- **Documentação & Defesa:** [`README.md`](README.md), [`apresentação.md`](apresentação.md), [`relatorio_tecnico.md`](relatorio_tecnico.md), [`agents.md`](agents.md), [`docs/GUIA_PRIMEIRA_EXECUCAO.md`](docs/GUIA_PRIMEIRA_EXECUCAO.md), [`docs/RELATORIO_QA_E2E.md`](docs/RELATORIO_QA_E2E.md).
 - **Infraestrutura & Configuração:** [`package.json`](package.json), [`.env.example`](.env.example), [`docker-compose.yml`](docker-compose.yml), [`banco.sql`](banco.sql) *(preservado intacto)*.
 - **Back-end & Tempo Real:** [`server.js`](server.js), [`sockets/blackjackManager.js`](sockets/blackjackManager.js), [`sockets/jogoSocket.js`](sockets/jogoSocket.js), [`services/deckService.js`](services/deckService.js), [`services/economiaService.js`](services/economiaService.js), [`services/salaMetaService.js`](services/salaMetaService.js), [`services/salaExpirationService.js`](services/salaExpirationService.js), [`routes/docsRoute.js`](routes/docsRoute.js).
 - **Front-end & Design System:** [`app/globals.css`](app/globals.css), [`app/utils/blackjackMath.js`](app/utils/blackjackMath.js), [`app/context/AuthContext.jsx`](app/context/AuthContext.jsx), [`app/context/ThemeContext.jsx`](app/context/ThemeContext.jsx), [`app/context/EconomiaContext.jsx`](app/context/EconomiaContext.jsx), [`app/(private)/lobby/page.jsx`](app/(private)/lobby/page.jsx), [`app/(private)/mesa/[id]/page.jsx`](app/(private)/mesa/[id]/page.jsx), [`app/(private)/fichas/page.jsx`](app/(private)/fichas/page.jsx), [`app/(public)/sobre/page.jsx`](app/(public)/sobre/page.jsx).

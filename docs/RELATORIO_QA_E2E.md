@@ -2,7 +2,7 @@
 
 > **Status Final:** **APROVADO** — Todos os **12 problemas identificados na auditoria E2E ao vivo** + **2 ajustes extras** foram corrigidos, endurecidos por loop multi-agente (`Claude Opus 5.5 High` + `Gemini 4 Neon Extra High`), cobertos por **17 testes permanentes de regressão (`REG-01`..`REG-17`)** e revalidados em navegador real (Desktop, Tablet e Mobile).
 
-> **Links relacionados:** [`README.md`](../README.md) · [`apresentação.md`](../apresentação.md) · [`docs/GUIA_PRIMEIRA_EXECUCAO.md`](GUIA_PRIMEIRA_EXECUCAO.md) · [`agents.md`](../agents.md)
+> **Links relacionados:** [`README.md`](../README.md) · [`apresentação.md`](../apresentação.md) · [`relatorio_tecnico.md`](../relatorio_tecnico.md) · [`docs/GUIA_PRIMEIRA_EXECUCAO.md`](GUIA_PRIMEIRA_EXECUCAO.md) · [`agents.md`](../agents.md)
 
 ---
 

@@ -5,8 +5,9 @@ Plataforma fullstack de **Blackjack (21) multiplayer em tempo real**, construíd
 O jogador cria sua conta, acessa o Lobby (com suporte a temas **Claro e Escuro**), pode criar mesas configurando **limite de jogadores (1 a 12)** e **limite de rodadas (Ilimitada ou 1 a 50)**, acompanha quem está jogando em tempo real na aba **`Minhas salas`**, joga partidas com **apostas acumulativas**, **soma automática de cartas (Soft/Hard)** e **Dobrar (`Double Down`)**, além de acumular **Moedas 21** e resgatar **+400 fichas grátis a cada 12 horas** na página **`/fichas`**.
 
 > **Guias e Documentação para Avaliação:**
+> - **Apresentação dinâmica (regras de negócio, gráficos e tempo real):** [`apresentação.md`](apresentação.md)
+> - **Relatório técnico completo (arquitetura, banco, concorrência, segurança e testes):** [`relatorio_tecnico.md`](relatorio_tecnico.md)
 > - **Primeira execução & instalação:** [`docs/GUIA_PRIMEIRA_EXECUCAO.md`](docs/GUIA_PRIMEIRA_EXECUCAO.md)
-> - **Dossiê técnico & roteiro da banca (5 integrantes):** [`apresentação.md`](apresentação.md)
 > - **Relatório de QA & testes E2E (`85` unitários + `35` E2E ao vivo):** [`docs/RELATORIO_QA_E2E.md`](docs/RELATORIO_QA_E2E.md)
 > - **Histórico consolidado de agentes de IA & skills:** [`agents.md`](agents.md)
 
@@ -219,7 +220,8 @@ O [`services/deckService.js`](services/deckService.js) integra-se à [Deck of Ca
 ├── .env.example                 # Modelo completo de variáveis de ambiente
 ├── docker-compose.yml           # MySQL 8 com auto-importação de banco.sql e healthcheck
 ├── banco.sql                    # Script oficial do banco de dados MySQL (7 tabelas intactas)
-├── apresentação.md              # Dossiê técnico detalhado e roteiro para 5 integrantes
+├── apresentação.md              # Apresentação dinâmica (regras de negócio, gráficos e eventos)
+├── relatorio_tecnico.md         # Relatório técnico completo (arquitetura, segurança e 85 testes)
 ├── agents.md                    # Registro único consolidado de skills e iterações de IA
 ├── next.config.mjs              # Configuração Next.js
 └── server.js                    # Ponto de entrada do servidor Express + Socket.IO
@@ -281,7 +283,8 @@ npm test
 
 ---
 
-## Roteiro de Apresentação e Histórico de IA
+## Apresentação, Relatório Técnico e Histórico de IA
 
-- **Apresentação para a banca (5 integrantes):** consulte o dossiê técnico, diagramas, roteiro de falas e perguntas da banca em [`apresentação.md`](apresentação.md).
+- **Apresentação dinâmica (regras de negócio, gráficos e tempo real):** [`apresentação.md`](apresentação.md)
+- **Relatório técnico completo (arquitetura, segurança, testes e perguntas da banca):** [`relatorio_tecnico.md`](relatorio_tecnico.md)
 - **Agentes de IA e Skills:** consulte o registro consolidado em [`agents.md`](agents.md).
