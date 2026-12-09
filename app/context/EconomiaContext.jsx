@@ -91,6 +91,8 @@ export function EconomiaProvider({ children }) {
     const [deadlineMs, setDeadlineMs] = useState(null);
     const [restanteMs, setRestanteMs] = useState(0);
     const autoRefreshTriggeredRef = useRef(false);
+    const economiaVersionRef = useRef(0);
+    const pendingMesaSyncRef = useRef(null);
 
     const storageKey = usuario?.id ? `fipp21_economia_hist_${usuario.id}` : null;
     const total21sStorageKey = usuario?.id ? `fipp21_total21s_${usuario.id}` : null;
@@ -170,18 +172,31 @@ export function EconomiaProvider({ children }) {
         });
     }, [total21sStorageKey]);
 
-    const aplicarEconomia = useCallback((dadosEconomia) => {
+    const aplicarEconomia = useCallback((dadosEconomia, { versaoSnapshot = null } = {}) => {
         if (!dadosEconomia) return;
-        setEconomia(dadosEconomia);
-        if (typeof dadosEconomia.total21s === 'number' && Number.isFinite(dadosEconomia.total21s)) {
-            persistirTotal21s(dadosEconomia.total21s);
-        } else if (typeof dadosEconomia.totalVinteEUm === 'number' && Number.isFinite(dadosEconomia.totalVinteEUm)) {
-            persistirTotal21s(dadosEconomia.totalVinteEUm);
-        } else if (typeof dadosEconomia.moedas21 === 'number' && Number.isFinite(dadosEconomia.moedas21)) {
-            persistirTotal21s(dadosEconomia.moedas21);
+        let dadosFinais = dadosEconomia;
+        const pending = pendingMesaSyncRef.current;
+
+        if (versaoSnapshot !== null && versaoSnapshot !== economiaVersionRef.current && pending) {
+            dadosFinais = {
+                ...dadosEconomia,
+                ...(typeof pending.fichas === 'number' ? { fichas: pending.fichas } : {}),
+                ...(typeof pending.totalMoedas21 === 'number' ? { moedas21: pending.totalMoedas21 } : {})
+            };
+        } else {
+            pendingMesaSyncRef.current = null;
         }
 
-        const novoDeadline = resolverDeadlineResgate(dadosEconomia);
+        setEconomia(dadosFinais);
+        if (typeof dadosFinais.total21s === 'number' && Number.isFinite(dadosFinais.total21s)) {
+            persistirTotal21s(dadosFinais.total21s);
+        } else if (typeof dadosFinais.totalVinteEUm === 'number' && Number.isFinite(dadosFinais.totalVinteEUm)) {
+            persistirTotal21s(dadosFinais.totalVinteEUm);
+        } else if (typeof dadosFinais.moedas21 === 'number' && Number.isFinite(dadosFinais.moedas21)) {
+            persistirTotal21s(dadosFinais.moedas21);
+        }
+
+        const novoDeadline = resolverDeadlineResgate(dadosFinais);
         autoRefreshTriggeredRef.current = false;
         setDeadlineMs(novoDeadline);
         if (novoDeadline) {
@@ -193,6 +208,7 @@ export function EconomiaProvider({ children }) {
 
     const carregarEconomia = useCallback(async ({ silencioso = false } = {}) => {
         if (!token) {
+            pendingMesaSyncRef.current = null;
             setEconomia(null);
             setDeadlineMs(null);
             setRestanteMs(0);
@@ -201,6 +217,7 @@ export function EconomiaProvider({ children }) {
 
         if (!silencioso) setCarregando(true);
         setErro('');
+        const versaoSnapshot = economiaVersionRef.current;
 
         try {
             const res = await fetch(`${API_BASE_URL}/api/economia`, {
@@ -210,9 +227,11 @@ export function EconomiaProvider({ children }) {
 
             if (res.status === 401 || res.status === 403) {
                 invalidarSessao?.();
+                pendingMesaSyncRef.current = null;
                 setEconomia(null);
                 setDeadlineMs(null);
                 setRestanteMs(0);
+                setModalAberto(false);
                 return null;
             }
 
@@ -221,7 +240,7 @@ export function EconomiaProvider({ children }) {
             }
 
             if (data.economia) {
-                aplicarEconomia(data.economia);
+                aplicarEconomia(data.economia, { versaoSnapshot });
                 return data.economia;
             }
             return null;
@@ -239,6 +258,7 @@ export function EconomiaProvider({ children }) {
         if (estaAutenticado && token) {
             carregarEconomia();
         } else {
+            pendingMesaSyncRef.current = null;
             setEconomia(null);
             setDeadlineMs(null);
             setRestanteMs(0);
@@ -282,7 +302,23 @@ export function EconomiaProvider({ children }) {
             });
             const data = await res.json().catch(() => ({}));
 
+            if (res.status === 401 || res.status === 403) {
+                invalidarSessao?.();
+                pendingMesaSyncRef.current = null;
+                setEconomia(null);
+                setDeadlineMs(null);
+                setRestanteMs(0);
+                setModalAberto(false);
+                return {
+                    ok: false,
+                    status: res.status,
+                    mensagem: data.mensagem || 'Sessão expirada. Faça login novamente.',
+                    economia: null
+                };
+            }
+
             if (data.economia) {
+                economiaVersionRef.current += 1;
                 aplicarEconomia(data.economia);
             } else if (res.status === 429 && (data.restanteMs != null || data.proximoResgateEm)) {
                 const novoDeadline = resolverDeadlineResgate({
@@ -328,7 +364,7 @@ export function EconomiaProvider({ children }) {
         } finally {
             setResgatando(false);
         }
-    }, [token, resgatando, aplicarEconomia, adicionarHistorico]);
+    }, [token, resgatando, aplicarEconomia, adicionarHistorico, invalidarSessao]);
 
     const comprarPacote = useCallback(async (pacoteId) => {
         if (!token || !pacoteId || comprandoPacoteId) {
@@ -347,7 +383,23 @@ export function EconomiaProvider({ children }) {
             });
             const data = await res.json().catch(() => ({}));
 
+            if (res.status === 401 || res.status === 403) {
+                invalidarSessao?.();
+                pendingMesaSyncRef.current = null;
+                setEconomia(null);
+                setDeadlineMs(null);
+                setRestanteMs(0);
+                setModalAberto(false);
+                return {
+                    ok: false,
+                    status: res.status,
+                    mensagem: data.mensagem || 'Sessão expirada. Faça login novamente.',
+                    economia: null
+                };
+            }
+
             if (data.economia) {
+                economiaVersionRef.current += 1;
                 aplicarEconomia(data.economia);
             }
 
@@ -388,9 +440,16 @@ export function EconomiaProvider({ children }) {
         } finally {
             setComprandoPacoteId(null);
         }
-    }, [token, comprandoPacoteId, aplicarEconomia, adicionarHistorico]);
+    }, [token, comprandoPacoteId, aplicarEconomia, adicionarHistorico, invalidarSessao]);
 
     const registrarGanhoMoeda21 = useCallback(({ totalMoedas21, salId, rodId } = {}) => {
+        economiaVersionRef.current += 1;
+        if (typeof totalMoedas21 === 'number') {
+            pendingMesaSyncRef.current = {
+                ...(pendingMesaSyncRef.current || {}),
+                totalMoedas21
+            };
+        }
         setEconomia((prev) => {
             if (!prev) return prev;
             const proximoMoedas = typeof totalMoedas21 === 'number'
@@ -418,18 +477,33 @@ export function EconomiaProvider({ children }) {
     }, [adicionarHistorico, total21sLocal, persistirTotal21s]);
 
     const sincronizarMesaEconomia = useCallback(({ totalMoedas21, fichas } = {}) => {
+        const temMoedas = typeof totalMoedas21 === 'number' && Number.isFinite(totalMoedas21);
+        const temFichas = typeof fichas === 'number' && Number.isFinite(fichas);
+        if (!temMoedas && !temFichas) return;
+
+        economiaVersionRef.current += 1;
+        pendingMesaSyncRef.current = {
+            ...(pendingMesaSyncRef.current || {}),
+            ...(temMoedas ? { totalMoedas21 } : {}),
+            ...(temFichas ? { fichas } : {})
+        };
+
+        if (temMoedas) {
+            persistirTotal21s(totalMoedas21);
+        }
+
         setEconomia((prev) => {
             if (!prev) return prev;
-            const mudouMoedas = typeof totalMoedas21 === 'number' && totalMoedas21 !== prev.moedas21;
-            const mudouFichas = typeof fichas === 'number' && fichas !== prev.fichas;
+            const mudouMoedas = temMoedas && totalMoedas21 !== prev.moedas21;
+            const mudouFichas = temFichas && fichas !== prev.fichas;
             if (!mudouMoedas && !mudouFichas) return prev;
             return {
                 ...prev,
-                moedas21: typeof totalMoedas21 === 'number' ? totalMoedas21 : prev.moedas21,
-                fichas: typeof fichas === 'number' ? fichas : prev.fichas
+                moedas21: temMoedas ? totalMoedas21 : prev.moedas21,
+                fichas: temFichas ? fichas : prev.fichas
             };
         });
-    }, []);
+    }, [persistirTotal21s]);
 
     const abrirModal = useCallback(() => {
         setModalAberto(true);

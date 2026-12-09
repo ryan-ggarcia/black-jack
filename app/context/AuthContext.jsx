@@ -27,10 +27,27 @@ export function AuthProvider({ children }) {
         let ativo = true;
 
         const restaurarEValidarSessao = async () => {
-            const tokenSalvo = localStorage.getItem('fipp21_token');
-            const usuarioSalvo = localStorage.getItem('fipp21_usuario');
+            let tokenSalvo = null;
+            let usuarioSalvo = null;
+            try {
+                tokenSalvo = localStorage.getItem('fipp21_token');
+                usuarioSalvo = localStorage.getItem('fipp21_usuario');
+            } catch {
+                if (ativo) setCarregando(false);
+                return;
+            }
 
-            if (!tokenSalvo || !usuarioSalvo) {
+            if (
+                !tokenSalvo ||
+                tokenSalvo === 'null' ||
+                tokenSalvo === 'undefined' ||
+                !usuarioSalvo ||
+                usuarioSalvo === 'null' ||
+                usuarioSalvo === 'undefined'
+            ) {
+                if (tokenSalvo || usuarioSalvo) {
+                    invalidarSessao();
+                }
                 if (ativo) setCarregando(false);
                 return;
             }
@@ -38,6 +55,9 @@ export function AuthProvider({ children }) {
             let usuarioParseado = null;
             try {
                 usuarioParseado = JSON.parse(usuarioSalvo);
+                if (!usuarioParseado || typeof usuarioParseado !== 'object' || usuarioParseado.id == null) {
+                    throw new Error('Usuário restaurado inválido');
+                }
             } catch (e) {
                 console.error('Erro ao restaurar sessão:', e);
                 invalidarSessao();
@@ -51,7 +71,7 @@ export function AuthProvider({ children }) {
                 });
                 if (!ativo) return;
 
-                if (res.status === 401 || res.status === 403) {
+                if (res.status === 401 || res.status === 403 || res.status === 404) {
                     invalidarSessao();
                     setCarregando(false);
                     return;

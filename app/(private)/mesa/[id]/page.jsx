@@ -57,7 +57,7 @@ export default function MesaPage({ params }) {
     const salId = resolvedParams.id;
 
     const router = useRouter();
-    const { usuario, token, estaAutenticado, carregando } = useAuth();
+    const { usuario, token, estaAutenticado, carregando, invalidarSessao } = useAuth();
     const {
         abrirModal: abrirModalEconomia,
         carregarEconomia,
@@ -105,6 +105,7 @@ export default function MesaPage({ params }) {
     const toastTimerRef = useRef(null);
     const redirectTimerRef = useRef(null);
     const saiuManualmenteRef = useRef(false);
+    const saindoRef = useRef(false);
     const rodIdAtualRef = useRef(null);
     const usuarioIdRef = useRef(usuario?.id);
 
@@ -161,6 +162,10 @@ export default function MesaPage({ params }) {
                 const res = await fetch(`${API_BASE_URL}/api/salas/${salId}`, {
                     headers: { Authorization: `Bearer ${token}` }
                 });
+                if (res.status === 401 || res.status === 403) {
+                    invalidarSessao?.();
+                    return;
+                }
                 const data = await res.json();
                 if (!ativo) return;
                 if (res.ok) {
@@ -184,7 +189,7 @@ export default function MesaPage({ params }) {
         return () => {
             ativo = false;
         };
-    }, [salId, token, router]);
+    }, [salId, token, router, invalidarSessao]);
 
     // Conexão via WebSocket: anexar TODOS os listeners ANTES de chamar entrarSala
     useEffect(() => {
@@ -215,7 +220,7 @@ export default function MesaPage({ params }) {
                     : prev.limiteRodadasAtingido
             }));
 
-            const meuJogador = listaJogadores.find((j) => j.usuId === usuarioIdRef.current);
+            const meuJogador = listaJogadores.find((j) => Number(j.usuId) === Number(usuarioIdRef.current));
             if (meuJogador) {
                 const payloadSync = {};
                 if (typeof meuJogador.totalMoedas21 === 'number') {
@@ -263,6 +268,7 @@ export default function MesaPage({ params }) {
             }
             if (dados.fase === 'AGUARDANDO_JOGADORES' || dados.fase === 'AGUARDANDO_REINICIO') {
                 setResultadoRodada(null);
+                setApostaRascunho(0);
             }
             setEstadoMesa((prev) => ({
                 ...prev,
@@ -281,8 +287,13 @@ export default function MesaPage({ params }) {
             setSolicitandoProxima(false);
             setTimerState(resolverDeadline(dados.deadlineMs, dados.tempoSegundos || 15, 15));
 
+            const elegiveis = Array.isArray(dados.participantesElegiveis) ? dados.participantesElegiveis : [];
+            const meuElegivel = elegiveis.find((p) => Number(p.usuId) === Number(usuarioIdRef.current));
+            if (meuElegivel && meuElegivel.saldo != null && !Number.isNaN(Number(meuElegivel.saldo))) {
+                sincronizarMesaEconomia({ fichas: Number(meuElegivel.saldo) });
+            }
+
             setEstadoMesa((prev) => {
-                const elegiveis = Array.isArray(dados.participantesElegiveis) ? dados.participantesElegiveis : [];
                 const elegiveisMap = new Map(elegiveis.map((p) => [p.parId, p]));
 
                 const existentesIds = new Set();
@@ -345,18 +356,21 @@ export default function MesaPage({ params }) {
 
         const handleApostaRegistrada = (dados) => {
             if (!dados) return;
+            if (dados.rodId != null && rodIdAtualRef.current != null && Number(dados.rodId) !== Number(rodIdAtualRef.current)) {
+                return;
+            }
             setEstadoMesa((prev) => {
-                if (dados.rodId != null && prev.rodId != null && dados.rodId !== prev.rodId) {
+                if (dados.rodId != null && prev.rodId != null && Number(dados.rodId) !== Number(prev.rodId)) {
                     return prev;
                 }
                 return {
                     ...prev,
                     jogadores: prev.jogadores.map((j) =>
-                        j.parId === dados.parId
+                        Number(j.parId) === Number(dados.parId)
                             ? {
                                 ...j,
-                                aposta: dados.valor,
-                                saldo: dados.novoSaldo,
+                                aposta: Number(dados.valor),
+                                saldo: Number(dados.novoSaldo),
                                 status: prev.fase === 'APOSTAS' ? 'Apostou' : j.status
                             }
                             : j
@@ -364,7 +378,7 @@ export default function MesaPage({ params }) {
                 };
             });
 
-            if (dados.usuId != null && dados.usuId === usuarioIdRef.current) {
+            if (dados.usuId != null && Number(dados.usuId) === Number(usuarioIdRef.current)) {
                 setEnviandoAposta(false);
                 if (dados.novoSaldo != null && !Number.isNaN(Number(dados.novoSaldo))) {
                     sincronizarMesaEconomia({ fichas: Number(dados.novoSaldo) });
@@ -596,7 +610,20 @@ export default function MesaPage({ params }) {
             setResultadoRodada(dados);
 
             const resultadosList = Array.isArray(dados.resultados) ? dados.resultados : [];
-            const meuResultado = resultadosList.find((r) => r.usuId === usuarioIdRef.current);
+            const meuResultado = resultadosList.find((r) => Number(r.usuId) === Number(usuarioIdRef.current));
+            if (meuResultado) {
+                const payloadSyncFim = {};
+                if (meuResultado.saldoFinal != null && !Number.isNaN(Number(meuResultado.saldoFinal))) {
+                    payloadSyncFim.fichas = Number(meuResultado.saldoFinal);
+                }
+                if (typeof meuResultado.totalMoedas21 === 'number') {
+                    payloadSyncFim.totalMoedas21 = meuResultado.totalMoedas21;
+                }
+                if (Object.keys(payloadSyncFim).length > 0) {
+                    sincronizarMesaEconomia(payloadSyncFim);
+                }
+            }
+
             const ganheiMoeda21 = Boolean(
                 meuResultado &&
                 (meuResultado.moeda21Ganha === true || Number(meuResultado.moeda21Ganha || 0) > 0)
@@ -836,7 +863,7 @@ export default function MesaPage({ params }) {
     );
 
     const handleConfirmarAposta = useCallback((valor) => {
-        if (enviandoAposta || jaApostei) return;
+        if (estadoMesa.fase !== 'APOSTAS' || enviandoAposta || jaApostei) return;
         const val = round2(valor);
         if (val < 10) return;
         setEnviandoAposta(true);
@@ -845,7 +872,7 @@ export default function MesaPage({ params }) {
             setEnviandoAposta(false);
             mostrarToast('Conexão indisponível no momento. Aguarde reconectar.', 'alerta');
         }
-    }, [enviandoAposta, jaApostei, apostar, salId, mostrarToast]);
+    }, [estadoMesa.fase, enviandoAposta, jaApostei, apostar, salId, mostrarToast]);
 
     const handlePedirCarta = useCallback(() => {
         if (!eMeuTurno || acaoEmAndamento) return;
@@ -884,10 +911,21 @@ export default function MesaPage({ params }) {
     }, [solicitandoProxima, solicitarProximaRodada, salId, mostrarToast]);
 
     const handleSair = useCallback(async () => {
+        if (saindoRef.current) return;
+        saindoRef.current = true;
         saiuManualmenteRef.current = true;
-        await sairSalaConfirmado(salId);
-        router.push('/lobby');
-    }, [sairSalaConfirmado, salId, router]);
+        try {
+            const confirmado = await sairSalaConfirmado(salId);
+            if (!confirmado && token) {
+                await fetch(`${API_BASE_URL}/api/salas/${salId}/sair`, {
+                    method: 'POST',
+                    headers: { Authorization: `Bearer ${token}` }
+                }).catch(() => null);
+            }
+        } finally {
+            router.push('/lobby');
+        }
+    }, [sairSalaConfirmado, salId, token, router]);
 
     // Atalhos de teclado H (Pedir), S (Parar) e D (Dobrar) durante o turno do jogador
     useEffect(() => {
@@ -980,6 +1018,11 @@ export default function MesaPage({ params }) {
                 variant="table"
                 onLeaveTable={handleSair}
                 tableBalance={participanteLogado ? Number(participanteLogado.saldo) : undefined}
+                tableMoedas21={
+                    participanteLogado && typeof participanteLogado.totalMoedas21 === 'number'
+                        ? participanteLogado.totalMoedas21
+                        : undefined
+                }
             />
 
             {/* Toast Flutuante Fixo (Zero Layout Shift) */}
@@ -1152,7 +1195,9 @@ export default function MesaPage({ params }) {
 
                         {(estadoMesa.fase === 'AGUARDANDO_JOGADORES' || estadoMesa.fase === 'AGUARDANDO_REINICIO') && (
                             <span className="pill pill-neutral" style={{ marginTop: 'var(--space-1)' }}>
-                                {estadoMensagem || 'Aguardando participantes elegíveis para iniciar...'}
+                                {estadoMensagem || (estadoMesa.fase === 'AGUARDANDO_REINICIO'
+                                    ? 'Aguardando reinício da rodada...'
+                                    : 'Aguardando participantes elegíveis para iniciar...')}
                             </span>
                         )}
                     </div>
@@ -1310,6 +1355,7 @@ export default function MesaPage({ params }) {
                                     apostaConfirmada={apostaConfirmada}
                                     ultimaAposta={ultimaApostaConfirmada}
                                     enviandoAposta={enviandoAposta}
+                                    podeApostar={estadoMesa.fase === 'APOSTAS'}
                                     rodId={estadoMesa.rodId}
                                     onConfirmarAposta={handleConfirmarAposta}
                                     onVoltarLobby={handleSair}
@@ -1385,7 +1431,9 @@ export default function MesaPage({ params }) {
                                         ? 'Crupiê revelando cartas...'
                                         : estadoMesa.fase === 'DISTRIBUICAO'
                                             ? 'Distribuindo cartas iniciais...'
-                                            : 'Aguardando próxima rodada...'}
+                                            : estadoMesa.fase === 'AGUARDANDO_REINICIO'
+                                                ? 'Aguardando reinício da rodada...'
+                                                : 'Aguardando próxima rodada...'}
                             </span>
                         )}
                     </div>

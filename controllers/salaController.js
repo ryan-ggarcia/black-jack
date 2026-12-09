@@ -229,6 +229,7 @@ export default class SalaController {
                 sucesso: true,
                 sala: {
                     ...sala.toJSON(),
+                    totalJogadores: participantes.length,
                     maxRodadas: meta.maxRodadas,
                     rodadasRealizadas: meta.rodadasRealizadas,
                     maxJogadores: meta.maxJogadores,
@@ -292,6 +293,7 @@ export default class SalaController {
                 participante: participante.toJSON(),
                 sala: {
                     ...sala.toJSON(),
+                    totalJogadores: participantes.length,
                     maxRodadas: meta.maxRodadas,
                     rodadasRealizadas: meta.rodadasRealizadas,
                     maxJogadores: meta.maxJogadores,

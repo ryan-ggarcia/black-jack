@@ -50,7 +50,7 @@ function formatarRodadasBadge(sala) {
 }
 
 export default function LobbyPage() {
-    const { usuario, token, estaAutenticado, carregando } = useAuth();
+    const { usuario, token, estaAutenticado, carregando, invalidarSessao } = useAuth();
     const {
         economia,
         resgatando,
@@ -90,6 +90,16 @@ export default function LobbyPage() {
                 fetch(`${API_BASE_URL}/api/salas/minhas`, { headers }).catch(() => null)
             ]);
 
+            if (
+                resTodas.status === 401 ||
+                resTodas.status === 403 ||
+                resMinhas?.status === 401 ||
+                resMinhas?.status === 403
+            ) {
+                invalidarSessao?.();
+                return;
+            }
+
             const dataTodas = await resTodas.json().catch(() => ({}));
             if (resTodas.ok) {
                 setSalas(Array.isArray(dataTodas.salas) ? dataTodas.salas : []);
@@ -108,7 +118,7 @@ export default function LobbyPage() {
         } finally {
             setBuscando(false);
         }
-    }, [token, carregarEconomia]);
+    }, [token, carregarEconomia, invalidarSessao]);
 
     useEffect(() => {
         if (!carregando && !estaAutenticado) {
@@ -226,6 +236,11 @@ export default function LobbyPage() {
                     maxJogadores: resolucaoJogadores.valor
                 })
             });
+            if (res.status === 401 || res.status === 403) {
+                invalidarSessao?.();
+                return;
+            }
+
             const data = await res.json().catch(() => ({}));
 
             if (!res.ok) {
@@ -255,6 +270,11 @@ export default function LobbyPage() {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${token}` }
             });
+            if (res.status === 401 || res.status === 403) {
+                invalidarSessao?.();
+                return;
+            }
+
             const data = await res.json().catch(() => ({}));
 
             if (!res.ok) {

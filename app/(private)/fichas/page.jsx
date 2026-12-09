@@ -32,7 +32,7 @@ function formatarDataHora(iso) {
 
 export default function FichasPage() {
     const router = useRouter();
-    const { usuario, token, estaAutenticado, carregando: carregandoAuth } = useAuth();
+    const { usuario, token, estaAutenticado, carregando: carregandoAuth, invalidarSessao } = useAuth();
     const {
         economia,
         carregando: carregandoEconomia,
@@ -57,6 +57,10 @@ export default function FichasPage() {
             const res = await fetch(`${API_BASE_URL}/api/salas/minhas`, {
                 headers: { Authorization: `Bearer ${token}` }
             });
+            if (res.status === 401 || res.status === 403) {
+                invalidarSessao?.();
+                return;
+            }
             const data = await res.json().catch(() => ({}));
             if (res.ok && Array.isArray(data.salas)) {
                 const participando = data.salas.find(
@@ -70,7 +74,7 @@ export default function FichasPage() {
         } catch {
             // Falha silenciosa ao buscar sala ativa opcional
         }
-    }, [token, usuario?.id]);
+    }, [token, usuario?.id, invalidarSessao]);
 
     useEffect(() => {
         if (!carregandoAuth && !estaAutenticado) {
@@ -232,7 +236,7 @@ export default function FichasPage() {
                             {salaAtiva ? (
                                 <div className="fichas-kpi-link-row">
                                     <span className="fichas-kpi-note">Em jogo na Mesa #{salaAtiva.id}</span>
-                                    <Link href={`/mesa/${salaAtiva.id}`} className="fichas-inline-link">
+                                    <Link href={`/mesa/${salaAtiva.id}`} prefetch={false} className="fichas-inline-link">
                                         Voltar para Mesa #{salaAtiva.id} &rarr;
                                     </Link>
                                 </div>
@@ -354,7 +358,7 @@ export default function FichasPage() {
                                                 </div>
 
                                                 <p className="economy-package-desc">
-                                                    {pacote.descricao || `Troque ${custo} Moeda(s) 21 por ${formatarInteiro(fichasPacote)} fichas.`}
+                                                    {pacote.descricao || `Troque ${custo} ${custo === 1 ? 'Moeda 21' : 'Moedas 21'} por ${formatarInteiro(fichasPacote)} fichas.`}
                                                 </p>
                                             </div>
 

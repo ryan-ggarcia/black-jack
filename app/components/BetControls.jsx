@@ -18,6 +18,7 @@ export default function BetControls({
     apostaConfirmada = 0,
     ultimaAposta = 0,
     enviandoAposta = false,
+    podeApostar = true,
     rodId = null,
     onConfirmarAposta,
     onVoltarLobby,
@@ -115,6 +116,15 @@ export default function BetControls({
         );
     }
 
+    // Bloqueia controles de aposta quando a mesa não estiver em fase de apostas
+    if (!podeApostar) {
+        return (
+            <span className="table-status-copy">
+                Aguardando reinício da rodada...
+            </span>
+        );
+    }
+
     const handleChipClick = (ficha) => {
         if (enviandoAposta) return;
         const proximo = round2(valorAposta + ficha);
@@ -186,7 +196,7 @@ export default function BetControls({
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        if (!valorValido || enviandoAposta) return;
+        if (!podeApostar || !valorValido || enviandoAposta) return;
         onConfirmarAposta?.(valorAposta);
     };
 
@@ -218,7 +228,7 @@ export default function BetControls({
                     <div className="bet-draft-header">
                         <span className="bet-draft-label">Aposta preparada</span>
                         {erroInline ? (
-                            <span className="bet-inline-error" role="alert">
+                            <span className="bet-inline-error" role="alert" title={erroInline}>
                                 {erroInline}
                             </span>
                         ) : (

@@ -212,7 +212,7 @@ export default function EconomiaModal() {
                                                 {comprandoEste
                                                     ? 'Trocando...'
                                                     : saldoInsuficiente
-                                                        ? `${faltam === 1 ? 'Falta' : 'Faltam'} ${faltam} ${faltam === 1 ? 'moeda' : 'moedas'}`
+                                                        ? `${faltam === 1 ? 'Falta' : 'Faltam'} ${formatarInteiro(faltam)} ${faltam === 1 ? 'moeda' : 'moedas'}`
                                                         : 'Trocar agora'}
                                             </button>
                                         </div>

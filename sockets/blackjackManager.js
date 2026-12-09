@@ -241,6 +241,81 @@ export default class BlackjackManager {
         return estado.timer;
     }
 
+    static async _abortarRodadaAbandonada(io, estado) {
+        if (estado.timer) {
+            clearTimeout(estado.timer);
+            estado.timer = null;
+        }
+        const rodIdAbandonada = estado.rodId;
+        const deckIdAbandonado = estado.deckId;
+        estado.roundNonce += 1;
+        estado.turnNonce += 1;
+        estado.rodId = null;
+        estado.deckId = null;
+        estado.jogadorTurnoAtual = null;
+        estado.faseExpiraEm = null;
+        estado.tempoRestante = 0;
+        estado.fase = 'AGUARDANDO_JOGADORES';
+        if (deckIdAbandonado) {
+            DeckService.liberarBaralho(deckIdAbandonado);
+        }
+        if (rodIdAbandonada) {
+            try {
+                const rodRepo = new RodadaRepository();
+                await rodRepo.finalizar(rodIdAbandonada);
+            } catch {
+                // Ignora se a sala/rodada já tiver sido removida concorrentemente
+            }
+        }
+        if (io) {
+            await this.emitirEstadoMesa(io, estado.salId);
+        }
+    }
+
+    static _agendarAutoStand(io, estado, {
+        rodId,
+        parId,
+        usuNome,
+        proximoIndice,
+        roundNonce,
+        turnNonce,
+        delayMs = 20000
+    }) {
+        return this.agendarTimer(
+            estado,
+            delayMs,
+            async () => {
+                if (
+                    estado.fase !== 'TURNOS' ||
+                    !estado.jogadorTurnoAtual ||
+                    estado.jogadorTurnoAtual.parId !== parId ||
+                    estado.jogadorTurnoAtual.bloqueado
+                ) {
+                    return;
+                }
+
+                estado.jogadorTurnoAtual.bloqueado = true;
+                estado.faseExpiraEm = null;
+                estado.tempoRestante = 0;
+
+                const statusAnterior = estado.statusJogadores.get(parId);
+                if (statusAnterior !== 'Estourou' && statusAnterior !== 'Blackjack!') {
+                    estado.statusJogadores.set(parId, 'Parou');
+                }
+
+                io.to(`sala_${estado.salId}`).emit('jogador_autostand', {
+                    rodId,
+                    parId,
+                    usuNome,
+                    motivo: 'timeout'
+                });
+
+                await this.avancarParaProximoTurno(io, estado.salId, proximoIndice);
+            },
+            { expectedRoundNonce: roundNonce, expectedTurnNonce: turnNonce }
+        );
+    }
+
     /**
      * Limpa o estado quando uma sala for esvaziada ou reiniciada
      */
@@ -359,6 +434,10 @@ export default class BlackjackManager {
                     }
 
                     estado.jogadores.splice(idx, 1);
+                    if (estado.jogadores.length === 0) {
+                        await this._abortarRodadaAbandonada(io, estado);
+                        return;
+                    }
                     if (io) {
                         await this.emitirEstadoMesa(io, id);
                         await this.avancarParaProximoTurno(io, id, idx);
@@ -366,6 +445,10 @@ export default class BlackjackManager {
                     return;
                 } else {
                     estado.jogadores.splice(idx, 1);
+                    if (estado.jogadores.length === 0) {
+                        await this._abortarRodadaAbandonada(io, estado);
+                        return;
+                    }
                     if (turnoAtual && idx < turnoAtual.indice) {
                         turnoAtual.indice = Math.max(0, turnoAtual.indice - 1);
                     }
@@ -373,33 +456,7 @@ export default class BlackjackManager {
             } else if (estado.fase === 'DISTRIBUICAO') {
                 estado.jogadores.splice(idx, 1);
                 if (estado.jogadores.length === 0) {
-                    if (estado.timer) {
-                        clearTimeout(estado.timer);
-                        estado.timer = null;
-                    }
-                    const rodIdAbandonada = estado.rodId;
-                    const deckIdAbandonado = estado.deckId;
-                    estado.roundNonce += 1;
-                    estado.turnNonce += 1;
-                    estado.rodId = null;
-                    estado.deckId = null;
-                    estado.faseExpiraEm = null;
-                    estado.tempoRestante = 0;
-                    estado.fase = 'AGUARDANDO_JOGADORES';
-                    if (deckIdAbandonado) {
-                        DeckService.liberarBaralho(deckIdAbandonado);
-                    }
-                    if (rodIdAbandonada) {
-                        try {
-                            const rodRepo = new RodadaRepository();
-                            await rodRepo.finalizar(rodIdAbandonada);
-                        } catch {
-                            // Ignora se a sala/rodada já tiver sido removida concorrentemente
-                        }
-                    }
-                    if (io) {
-                        await this.emitirEstadoMesa(io, id);
-                    }
+                    await this._abortarRodadaAbandonada(io, estado);
                     return;
                 }
             } else if (estado.fase !== 'DEALER') {
@@ -549,7 +606,9 @@ export default class BlackjackManager {
      */
     static async registrarAposta(io, salId, usuId, valor) {
         const estado = this.obterEstadoSala(salId);
-        if (estado.fase !== 'APOSTAS' || estado.rodId === null || estado.finalizandoApostas) {
+        const rodIdInicial = estado.rodId;
+        const roundNonceInicial = estado.roundNonce;
+        if (estado.fase !== 'APOSTAS' || rodIdInicial === null || estado.finalizandoApostas) {
             throw new Error('A fase de apostas não está ativa.');
         }
 
@@ -557,6 +616,16 @@ export default class BlackjackManager {
         const apostaRepo = new ApostaRepository();
 
         const participante = await partRepo.buscarAtivoPorUsuarioESala(usuId, salId);
+        if (
+            salasEstado.get(estado.salId) !== estado ||
+            estado.fase !== 'APOSTAS' ||
+            estado.rodId === null ||
+            estado.finalizandoApostas ||
+            estado.rodId !== rodIdInicial ||
+            estado.roundNonce !== roundNonceInicial
+        ) {
+            throw new Error('A fase de apostas não está ativa.');
+        }
         if (!participante) {
             throw new Error('Participante não encontrado nesta sala.');
         }
@@ -629,6 +698,12 @@ export default class BlackjackManager {
             } catch (errGravacao) {
                 estado.apostas.delete(participante.id);
                 estado.statusJogadores.set(participante.id, 'Aguardando');
+                if (estado.fase !== 'APOSTAS') {
+                    const idxAbort = estado.jogadores.findIndex((j) => j.id === participante.id);
+                    if (idxAbort !== -1) {
+                        estado.jogadores.splice(idxAbort, 1);
+                    }
+                }
                 await partRepo.creditarSaldo(participante.id, valorAposta);
                 throw errGravacao;
             }
@@ -644,7 +719,7 @@ export default class BlackjackManager {
             if (jogadorNaLista) {
                 jogadorNaLista.saldo = novoSaldo;
             }
-            if (participante.usuId != null) {
+            if (participante.usuId != null && Number.isFinite(novoSaldo)) {
                 EconomiaService.definirFichas(participante.usuId, novoSaldo);
             }
 
@@ -718,7 +793,9 @@ export default class BlackjackManager {
                     return;
                 }
 
-                if (clientesConectados === 0) {
+                const clientesConectadosAgora = io?.sockets?.adapter?.rooms?.get(`sala_${salId}`)?.size ?? 0;
+                if (clientesConectados === 0 || clientesConectadosAgora === 0) {
+                    estado.fase = 'AGUARDANDO_JOGADORES';
                     return;
                 }
 
@@ -773,6 +850,7 @@ export default class BlackjackManager {
             salasEstado.get(estado.salId) === estado &&
             estado.roundNonce === roundNonceAtual &&
             estado.rodId === rodId &&
+            estado.fase === 'DISTRIBUICAO' &&
             estado.jogadores.length > 0
         );
 
@@ -795,6 +873,10 @@ export default class BlackjackManager {
             const cartas = lote.slice(cursor, cursor + 2);
             cursor += 2;
 
+            if (!estado.jogadores.some((j) => j.id === jogador.id)) {
+                continue;
+            }
+
             for (const c of cartas) {
                 if (!rodadaAindaValida()) return;
                 await cartaRepo.inserir(new Carta(
@@ -810,7 +892,7 @@ export default class BlackjackManager {
                 ));
             }
 
-            if (!rodadaAindaValida()) return;
+            if (!rodadaAindaValida() || !estado.jogadores.some((j) => j.id === jogador.id)) continue;
 
             const pontuacao = DeckService.calcularPontos(cartas);
             estado.statusJogadores.set(jogador.id, pontuacao.blackjack ? 'Blackjack!' : 'Jogando');
@@ -899,6 +981,12 @@ export default class BlackjackManager {
         }
 
         const jogadorAtual = estado.jogadores[indiceJogador];
+        if (!jogadorAtual) {
+            estado.faseExpiraEm = null;
+            estado.tempoRestante = 0;
+            await this.iniciarTurnoDealer(io, salId);
+            return;
+        }
         estado.fase = 'TURNOS';
 
         const cartaRepo = new CartaRepository();
@@ -907,8 +995,19 @@ export default class BlackjackManager {
         if (
             salasEstado.get(estado.salId) !== estado ||
             estado.roundNonce !== roundNonceAtual ||
-            estado.turnNonce !== turnNonceAtual
+            estado.turnNonce !== turnNonceAtual ||
+            estado.rodId !== rodIdAtual
         ) {
+            return;
+        }
+
+        let indiceEfetivo = estado.jogadores.findIndex((j) => j.id === jogadorAtual.id);
+        if (indiceEfetivo === -1) {
+            if (estado.jogadores.length === 0) {
+                await this._abortarRodadaAbandonada(io, estado);
+                return;
+            }
+            await this.avancarParaProximoTurno(io, salId, Math.min(indiceJogador, estado.jogadores.length));
             return;
         }
 
@@ -920,7 +1019,7 @@ export default class BlackjackManager {
             estado.faseExpiraEm = null;
             estado.tempoRestante = 0;
             estado.jogadorTurnoAtual = {
-                indice: indiceJogador,
+                indice: indiceEfetivo,
                 parId: jogadorAtual.id,
                 usuId: jogadorAtual.usuId,
                 usuNome: jogadorAtual.usuNome,
@@ -939,7 +1038,7 @@ export default class BlackjackManager {
             this.agendarTimer(
                 estado,
                 900,
-                () => this.avancarParaProximoTurno(io, salId, indiceJogador + 1),
+                () => this.avancarParaProximoTurno(io, salId, indiceEfetivo + 1),
                 { expectedRoundNonce: roundNonceAtual, expectedTurnNonce: turnNonceAtual }
             );
             return;
@@ -950,8 +1049,19 @@ export default class BlackjackManager {
         if (
             salasEstado.get(estado.salId) !== estado ||
             estado.roundNonce !== roundNonceAtual ||
-            estado.turnNonce !== turnNonceAtual
+            estado.turnNonce !== turnNonceAtual ||
+            estado.rodId !== rodIdAtual
         ) {
+            return;
+        }
+
+        indiceEfetivo = estado.jogadores.findIndex((j) => j.id === jogadorAtual.id);
+        if (indiceEfetivo === -1) {
+            if (estado.jogadores.length === 0) {
+                await this._abortarRodadaAbandonada(io, estado);
+                return;
+            }
+            await this.avancarParaProximoTurno(io, salId, Math.min(indiceJogador, estado.jogadores.length));
             return;
         }
 
@@ -965,7 +1075,7 @@ export default class BlackjackManager {
         estado.faseExpiraEm = Date.now() + 20000;
 
         estado.jogadorTurnoAtual = {
-            indice: indiceJogador,
+            indice: indiceEfetivo,
             parId: jogadorAtual.id,
             usuId: jogadorAtual.usuId,
             usuNome: jogadorAtual.usuNome,
@@ -984,39 +1094,15 @@ export default class BlackjackManager {
         });
 
         // Timer de auto-stand após 20 segundos
-        this.agendarTimer(
-            estado,
-            20000,
-            async () => {
-                if (
-                    estado.fase !== 'TURNOS' ||
-                    !estado.jogadorTurnoAtual ||
-                    estado.jogadorTurnoAtual.parId !== jogadorAtual.id ||
-                    estado.jogadorTurnoAtual.bloqueado
-                ) {
-                    return;
-                }
-
-                estado.jogadorTurnoAtual.bloqueado = true;
-                estado.faseExpiraEm = null;
-                estado.tempoRestante = 0;
-
-                const statusAnterior = estado.statusJogadores.get(jogadorAtual.id);
-                if (statusAnterior !== 'Estourou' && statusAnterior !== 'Blackjack!') {
-                    estado.statusJogadores.set(jogadorAtual.id, 'Parou');
-                }
-
-                io.to(`sala_${salId}`).emit('jogador_autostand', {
-                    rodId: rodIdAtual,
-                    parId: jogadorAtual.id,
-                    usuNome: jogadorAtual.usuNome,
-                    motivo: 'timeout'
-                });
-
-                await this.avancarParaProximoTurno(io, salId, indiceJogador + 1);
-            },
-            { expectedRoundNonce: roundNonceAtual, expectedTurnNonce: turnNonceAtual }
-        );
+        this._agendarAutoStand(io, estado, {
+            rodId: rodIdAtual,
+            parId: jogadorAtual.id,
+            usuNome: jogadorAtual.usuNome,
+            proximoIndice: indiceEfetivo + 1,
+            roundNonce: roundNonceAtual,
+            turnNonce: turnNonceAtual,
+            delayMs: 20000
+        });
     }
 
     /**
@@ -1064,6 +1150,15 @@ export default class BlackjackManager {
             const turnoRepo = new TurnoRepository();
 
             const [novaCarta] = await DeckService.comprarCartas(deckId, 1);
+            if (
+                salasEstado.get(estado.salId) !== estado ||
+                estado.roundNonce !== roundNonceAtual ||
+                estado.rodId !== rodId ||
+                !estado.jogadores.some((j) => j.id === parId)
+            ) {
+                turnoEncerrado = true;
+                return;
+            }
             await cartaRepo.inserir(new Carta(
                 0,
                 novaCarta.codigo,
@@ -1077,6 +1172,10 @@ export default class BlackjackManager {
             ));
 
             const todasCartas = await cartaRepo.listarPorParticipante(rodId, parId);
+            if (salasEstado.get(estado.salId) !== estado || estado.roundNonce !== roundNonceAtual || estado.rodId !== rodId) {
+                turnoEncerrado = true;
+                return;
+            }
             const pontuacaoInfo = DeckService.calcularPontos(todasCartas);
             const { soma, estourou } = pontuacaoInfo;
 
@@ -1158,70 +1257,29 @@ export default class BlackjackManager {
                     podeDobrar: false
                 });
 
-                this.agendarTimer(
-                    estado,
-                    20000,
-                    async () => {
-                        if (
-                            estado.fase !== 'TURNOS' ||
-                            !estado.jogadorTurnoAtual ||
-                            estado.jogadorTurnoAtual.parId !== parId ||
-                            estado.jogadorTurnoAtual.bloqueado
-                        ) {
-                            return;
-                        }
-
-                        estado.jogadorTurnoAtual.bloqueado = true;
-                        estado.faseExpiraEm = null;
-                        estado.tempoRestante = 0;
-
-                        const statusAnterior = estado.statusJogadores.get(parId);
-                        if (statusAnterior !== 'Estourou' && statusAnterior !== 'Blackjack!') {
-                            estado.statusJogadores.set(parId, 'Parou');
-                        }
-
-                        io.to(`sala_${salId}`).emit('jogador_autostand', {
-                            rodId,
-                            parId,
-                            usuNome,
-                            motivo: 'timeout'
-                        });
-
-                        await this.avancarParaProximoTurno(io, salId, proximoIndice);
-                    },
-                    { expectedRoundNonce: roundNonceAtual, expectedTurnNonce: turnNonceAtual }
-                );
+                this._agendarAutoStand(io, estado, {
+                    rodId,
+                    parId,
+                    usuNome,
+                    proximoIndice,
+                    roundNonce: roundNonceAtual,
+                    turnNonce: turnNonceAtual,
+                    delayMs: 20000
+                });
             }
         } catch (err) {
             if (!turnoEncerrado && estado.fase === 'TURNOS' && estado.jogadorTurnoAtual === turnoAtual) {
                 estado.tempoRestante = 20;
                 estado.faseExpiraEm = Date.now() + 20000;
-                this.agendarTimer(
-                    estado,
-                    20000,
-                    async () => {
-                        if (
-                            estado.fase !== 'TURNOS' ||
-                            !estado.jogadorTurnoAtual ||
-                            estado.jogadorTurnoAtual.parId !== parId ||
-                            estado.jogadorTurnoAtual.bloqueado
-                        ) {
-                            return;
-                        }
-                        estado.jogadorTurnoAtual.bloqueado = true;
-                        estado.faseExpiraEm = null;
-                        estado.tempoRestante = 0;
-                        estado.statusJogadores.set(parId, 'Parou');
-                        io.to(`sala_${salId}`).emit('jogador_autostand', {
-                            rodId,
-                            parId,
-                            usuNome,
-                            motivo: 'timeout'
-                        });
-                        await this.avancarParaProximoTurno(io, salId, proximoIndice);
-                    },
-                    { expectedRoundNonce: roundNonceAtual, expectedTurnNonce: turnNonceAtual }
-                );
+                this._agendarAutoStand(io, estado, {
+                    rodId,
+                    parId,
+                    usuNome,
+                    proximoIndice,
+                    roundNonce: roundNonceAtual,
+                    turnNonce: turnNonceAtual,
+                    delayMs: 20000
+                });
             }
             throw err;
         } finally {
@@ -1315,26 +1373,68 @@ export default class BlackjackManager {
         const usuNome = turnoAtual.usuNome;
         const proximoIndice = turnoAtual.indice + 1;
 
+        const turnoAindaValido = () => (
+            salasEstado.get(estado.salId) === estado &&
+            estado.roundNonce === roundNonceAtual &&
+            estado.turnNonce === turnNonceAtual &&
+            estado.rodId === rodId &&
+            estado.fase === 'TURNOS' &&
+            estado.jogadorTurnoAtual === turnoAtual &&
+            estado.jogadores.some((j) => j.id === parId)
+        );
+
         turnoAtual.bloqueado = true;
         this.registrarMovimentacao(salId);
 
         let debitado = false;
+        let apostaSomada = false;
+        let cartaInserida = false;
         let turnoEncerrado = false;
+        let valorApostaOriginal = 0;
+
+        const cartaRepo = new CartaRepository();
+        const partRepo = new ParticipanteRepository();
+        const apostaRepo = new ApostaRepository();
+        const turnoRepo = new TurnoRepository();
+
+        const reverterDobroSeNecessario = async () => {
+            if (cartaInserida) return;
+            if (apostaSomada && valorApostaOriginal > 0) {
+                try {
+                    await apostaRepo.gravar(new Aposta(0, valorApostaOriginal, parId, rodId));
+                    estado.apostas.set(parId, valorApostaOriginal);
+                } catch {
+                    // Ignora se rodada/sala já removida
+                }
+                apostaSomada = false;
+            }
+            if (debitado && valorApostaOriginal > 0) {
+                try {
+                    await partRepo.creditarSaldo(parId, valorApostaOriginal);
+                } catch {
+                    // Ignora se participante/sala já removido
+                }
+                debitado = false;
+            }
+        };
 
         try {
-            const cartaRepo = new CartaRepository();
-            const partRepo = new ParticipanteRepository();
-            const apostaRepo = new ApostaRepository();
-            const turnoRepo = new TurnoRepository();
-
             const cartasAtuais = await cartaRepo.listarPorParticipante(rodId, parId);
+            if (!turnoAindaValido()) {
+                turnoEncerrado = true;
+                throw new Error('Ação não permitida: turno encerrado durante o processamento.');
+            }
             if (cartasAtuais.length !== 2) {
                 throw new Error('Só é possível dobrar com exatamente 2 cartas na mão.');
             }
 
-            let valorApostaOriginal = Number(estado.apostas.get(parId) || 0);
+            valorApostaOriginal = Number(estado.apostas.get(parId) || 0);
             if (!valorApostaOriginal || valorApostaOriginal <= 0) {
                 const apostaDb = await apostaRepo.buscarPorParticipanteERodada(parId, rodId);
+                if (!turnoAindaValido()) {
+                    turnoEncerrado = true;
+                    throw new Error('Ação não permitida: turno encerrado durante o processamento.');
+                }
                 valorApostaOriginal = apostaDb ? Number(apostaDb.valor) : 0;
             }
             valorApostaOriginal = round2(valorApostaOriginal);
@@ -1343,13 +1443,12 @@ export default class BlackjackManager {
             }
 
             const participante = await partRepo.buscarPorId(parId);
+            if (!turnoAindaValido()) {
+                turnoEncerrado = true;
+                throw new Error('Ação não permitida: turno encerrado durante o processamento.');
+            }
             if (!participante || Number(participante.saldo) < valorApostaOriginal) {
                 throw new Error('Saldo insuficiente para dobrar a aposta.');
-            }
-
-            if (salasEstado.get(estado.salId) !== estado || estado.roundNonce !== roundNonceAtual) {
-                turnoEncerrado = true;
-                return;
             }
 
             const okDebito = await partRepo.debitarSaldo(parId, valorApostaOriginal);
@@ -1358,34 +1457,33 @@ export default class BlackjackManager {
             }
             debitado = true;
 
+            if (!turnoAindaValido()) {
+                turnoEncerrado = true;
+                await reverterDobroSeNecessario();
+                throw new Error('Ação não permitida: rodada encerrada durante o processamento.');
+            }
+
             const totalDobrado = round2(valorApostaOriginal * 2);
-            await apostaRepo.somarValor(parId, rodId, valorApostaOriginal);
-            estado.apostas.set(parId, totalDobrado);
-
-            const partAtualizado = await partRepo.buscarPorId(parId);
-            const novoSaldo = partAtualizado
-                ? Number(partAtualizado.saldo)
-                : round2(Number(participante.saldo) - valorApostaOriginal);
-
-            const jogadorNaLista = estado.jogadores.find((j) => j.id === parId);
-            if (jogadorNaLista) {
-                jogadorNaLista.saldo = novoSaldo;
+            const apostaAtualizada = await apostaRepo.somarValor(parId, rodId, valorApostaOriginal);
+            if (!apostaAtualizada) {
+                await reverterDobroSeNecessario();
+                throw new Error('Não foi possível registrar o dobro da aposta.');
             }
-            if (usuId != null) {
-                EconomiaService.definirFichas(usuId, novoSaldo);
-            }
+            apostaSomada = true;
 
-            io.to(`sala_${salId}`).emit('aposta_registrada', {
-                rodId,
-                parId,
-                usuId,
-                usuNome,
-                valor: totalDobrado,
-                novoSaldo,
-                dobrada: true
-            });
+            if (!turnoAindaValido()) {
+                turnoEncerrado = true;
+                await reverterDobroSeNecessario();
+                throw new Error('Ação não permitida: rodada encerrada durante o processamento.');
+            }
 
             const [novaCarta] = await DeckService.comprarCartas(deckId, 1);
+            if (!turnoAindaValido()) {
+                turnoEncerrado = true;
+                await reverterDobroSeNecessario();
+                throw new Error('Ação não permitida: rodada encerrada durante o processamento.');
+            }
+
             await cartaRepo.inserir(new Carta(
                 0,
                 novaCarta.codigo,
@@ -1397,6 +1495,22 @@ export default class BlackjackManager {
                 parId,
                 rodId
             ));
+            cartaInserida = true;
+
+            estado.apostas.set(parId, totalDobrado);
+
+            const partAtualizado = await partRepo.buscarPorId(parId);
+            const novoSaldo = partAtualizado
+                ? Number(partAtualizado.saldo)
+                : round2(Number(participante.saldo) - valorApostaOriginal);
+
+            const jogadorNaLista = estado.jogadores.find((j) => j.id === parId);
+            if (jogadorNaLista) {
+                jogadorNaLista.saldo = novoSaldo;
+            }
+            if (usuId != null && Number.isFinite(novoSaldo)) {
+                EconomiaService.definirFichas(usuId, novoSaldo);
+            }
 
             const todasCartas = await cartaRepo.listarPorParticipante(rodId, parId);
             const pontuacaoInfo = DeckService.calcularPontos(todasCartas);
@@ -1409,7 +1523,7 @@ export default class BlackjackManager {
                 estourou ? 'Estourou' : 'Jogando'
             );
 
-            if (salasEstado.get(estado.salId) !== estado || estado.roundNonce !== roundNonceAtual) {
+            if (!turnoAindaValido()) {
                 turnoEncerrado = true;
                 return;
             }
@@ -1418,6 +1532,16 @@ export default class BlackjackManager {
             turnoAtual.podeDobrar = false;
             estado.faseExpiraEm = null;
             estado.tempoRestante = 0;
+
+            io.to(`sala_${salId}`).emit('aposta_registrada', {
+                rodId,
+                parId,
+                usuId,
+                usuNome,
+                valor: totalDobrado,
+                novoSaldo,
+                dobrada: true
+            });
 
             io.to(`sala_${salId}`).emit('carta_distribuida', {
                 rodId,
@@ -1461,35 +1585,19 @@ export default class BlackjackManager {
                 { expectedRoundNonce: roundNonceAtual, expectedTurnNonce: turnNonceAtual }
             );
         } catch (err) {
+            await reverterDobroSeNecessario();
             if (!debitado && !turnoEncerrado && estado.fase === 'TURNOS' && estado.jogadorTurnoAtual === turnoAtual) {
                 estado.faseExpiraEm = Date.now() + restanteMs;
                 estado.tempoRestante = Math.ceil(restanteMs / 1000);
-                this.agendarTimer(
-                    estado,
-                    restanteMs,
-                    async () => {
-                        if (
-                            estado.fase !== 'TURNOS' ||
-                            !estado.jogadorTurnoAtual ||
-                            estado.jogadorTurnoAtual.parId !== parId ||
-                            estado.jogadorTurnoAtual.bloqueado
-                        ) {
-                            return;
-                        }
-                        estado.jogadorTurnoAtual.bloqueado = true;
-                        estado.faseExpiraEm = null;
-                        estado.tempoRestante = 0;
-                        estado.statusJogadores.set(parId, 'Parou');
-                        io.to(`sala_${salId}`).emit('jogador_autostand', {
-                            rodId,
-                            parId,
-                            usuNome,
-                            motivo: 'timeout'
-                        });
-                        await this.avancarParaProximoTurno(io, salId, proximoIndice);
-                    },
-                    { expectedRoundNonce: roundNonceAtual, expectedTurnNonce: turnNonceAtual }
-                );
+                this._agendarAutoStand(io, estado, {
+                    rodId,
+                    parId,
+                    usuNome,
+                    proximoIndice,
+                    roundNonce: roundNonceAtual,
+                    turnNonce: turnNonceAtual,
+                    delayMs: restanteMs
+                });
             }
             throw err;
         } finally {

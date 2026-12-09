@@ -6,22 +6,36 @@ import BrandMark from './BrandMark';
 import ThemeToggle from './ThemeToggle';
 import { useAuth } from '../context/AuthContext';
 import { useEconomia } from '../context/EconomiaContext';
-import { formatarMoedaBRL } from '../utils/blackjackMath';
+import { formatarMoedaBRL, round2 } from '../utils/blackjackMath';
 
-function formatarCompacto(valor) {
-    return Math.floor(Number(valor || 0)).toLocaleString('pt-BR');
+function formatarFichasCarteira(valor) {
+    const num = round2(valor);
+    if (Number.isInteger(num)) {
+        return num.toLocaleString('pt-BR');
+    }
+    return formatarMoedaBRL(num);
 }
 
-function EconomiaHeaderTrigger({ economia, podeResgatarLive, onClick }) {
-    const fichas = Number(economia?.fichas ?? 0);
-    const moedas21 = Number(economia?.moedas21 ?? 0);
+function EconomiaHeaderTrigger({
+    economia,
+    podeResgatarLive,
+    onClick,
+    overrideFichas,
+    overrideMoedas21
+}) {
+    const temFichasOverride = typeof overrideFichas === 'number' && !Number.isNaN(overrideFichas);
+    const temMoedasOverride = typeof overrideMoedas21 === 'number' && !Number.isNaN(overrideMoedas21);
+    const carregado = Boolean(economia) || temFichasOverride;
+
+    const fichas = temFichasOverride ? overrideFichas : Number(economia?.fichas ?? 0);
+    const moedas21 = temMoedasOverride ? overrideMoedas21 : Number(economia?.moedas21 ?? 0);
 
     return (
         <button
             type="button"
             onClick={onClick}
             className="header-economy-btn tabular-nums"
-            aria-label={`Carteira: ${formatarCompacto(fichas)} fichas e ${moedas21} Moedas 21. Clique para abrir a Loja 21.`}
+            aria-label={`Carteira: ${formatarFichasCarteira(fichas)} fichas e ${moedas21} Moedas 21. Clique para abrir a Loja 21.`}
             title="Abrir resgate gratuito e Loja 21"
         >
             <span className="header-economy-item" title="Fichas disponíveis">
@@ -39,7 +53,7 @@ function EconomiaHeaderTrigger({ economia, podeResgatarLive, onClick }) {
                     <circle cx="12" cy="12" r="9" />
                     <circle cx="12" cy="12" r="4" />
                 </svg>
-                <span>{economia ? formatarCompacto(fichas) : '—'}</span>
+                <span>{carregado ? formatarFichasCarteira(fichas) : '—'}</span>
             </span>
             <span className="header-economy-sep" aria-hidden="true" />
             <span className="header-economy-item header-economy-coins" title="Moedas 21 acumuladas">
@@ -56,7 +70,7 @@ function EconomiaHeaderTrigger({ economia, podeResgatarLive, onClick }) {
                 >
                     <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
                 </svg>
-                <span>{economia ? moedas21 : '—'}</span>
+                <span>{carregado ? moedas21 : '—'}</span>
                 <span className="header-economy-unit">M21</span>
             </span>
             {podeResgatarLive && (
@@ -71,6 +85,7 @@ export default function AppHeader({
     activeRoute = '',
     onLeaveTable,
     tableBalance,
+    tableMoedas21,
     rightAction
 }) {
     const { estaAutenticado, usuario, logout } = useAuth();
@@ -128,6 +143,8 @@ export default function AppHeader({
                             economia={economia}
                             podeResgatarLive={podeResgatarLive}
                             onClick={abrirModal}
+                            overrideFichas={tableBalance}
+                            overrideMoedas21={tableMoedas21}
                         />
                         {typeof tableBalance === 'number' && !Number.isNaN(tableBalance) && (
                             <div className="pill pill-neutral tabular-nums hide-mobile header-balance-pill">

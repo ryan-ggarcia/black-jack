@@ -8,7 +8,7 @@ import { SOCKET_URL } from '../utils/apiConfig';
 const SocketContext = createContext(null);
 
 export function SocketProvider({ children }) {
-    const { token } = useAuth();
+    const { token, invalidarSessao } = useAuth();
     const [socket, setSocket] = useState(null);
     const [conectado, setConectado] = useState(false);
     const socketRef = useRef(null);
@@ -39,6 +39,9 @@ export function SocketProvider({ children }) {
 
         novoSocket.on('connect_error', (err) => {
             console.warn('[Socket Frontend] Erro de conexão:', err.message);
+            if (err?.message === 'Token inválido' || err?.message === 'Autenticação necessária') {
+                invalidarSessao?.();
+            }
         });
 
         socketRef.current = novoSocket;
@@ -50,7 +53,7 @@ export function SocketProvider({ children }) {
             setSocket(null);
             setConectado(false);
         };
-    }, [token]);
+    }, [token, invalidarSessao]);
 
     const entrarSala = useCallback((salId) => {
         if (!socketRef.current?.connected) return false;
@@ -94,7 +97,7 @@ export function SocketProvider({ children }) {
         return true;
     }, []);
 
-    const sairSalaConfirmado = useCallback((salId, timeoutMs = 800) => {
+    const sairSalaConfirmado = useCallback((salId, timeoutMs = 2500) => {
         return new Promise((resolve) => {
             if (!socketRef.current?.connected) {
                 resolve(false);
@@ -107,9 +110,9 @@ export function SocketProvider({ children }) {
                 clearTimeout(timer);
                 resolve(ok);
             };
-            const timer = setTimeout(() => concluir(true), timeoutMs);
-            socketRef.current.emit('sair_sala', { salId: Number(salId) }, () => {
-                concluir(true);
+            const timer = setTimeout(() => concluir(false), timeoutMs);
+            socketRef.current.emit('sair_sala', { salId: Number(salId) }, (resp) => {
+                concluir(!resp || resp.sucesso !== false);
             });
         });
     }, []);
