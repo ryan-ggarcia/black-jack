@@ -4,6 +4,12 @@ Plataforma fullstack de **Blackjack (21) multiplayer em tempo real**, construíd
 
 O jogador cria sua conta, acessa o Lobby (com suporte a temas **Claro e Escuro**), pode criar mesas configurando **limite de jogadores (1 a 12)** e **limite de rodadas (Ilimitada ou 1 a 50)**, acompanha quem está jogando em tempo real na aba **`Minhas salas`**, joga partidas com **apostas acumulativas**, **soma automática de cartas (Soft/Hard)** e **Dobrar (`Double Down`)**, além de acumular **Moedas 21** e resgatar **+400 fichas grátis a cada 12 horas** na página **`/fichas`**.
 
+> **Guias e Documentação para Avaliação:**
+> - **Primeira execução & instalação:** [`docs/GUIA_PRIMEIRA_EXECUCAO.md`](docs/GUIA_PRIMEIRA_EXECUCAO.md)
+> - **Dossiê técnico & roteiro da banca (5 integrantes):** [`apresentação.md`](apresentação.md)
+> - **Relatório de QA & testes E2E (`85` unitários + `35` E2E ao vivo):** [`docs/RELATORIO_QA_E2E.md`](docs/RELATORIO_QA_E2E.md)
+> - **Histórico consolidado de agentes de IA & skills:** [`agents.md`](agents.md)
+
 ---
 
 ## Sumário
@@ -200,15 +206,21 @@ O [`services/deckService.js`](services/deckService.js) integra-se à [Deck of Ca
 │   └── layout.jsx               # RootLayout com providers
 ├── controllers/                 # authController.js, salaController.js, economiaController.js
 ├── database/                    # db.js (pool MySQL + suporte a MockConnectionPool em testes)
+├── docs/                        # Documentação estruturada para instalação e avaliação
+│   ├── GUIA_PRIMEIRA_EXECUCAO.md # Passo a passo completo (Node 20.12+, npm, .env, Docker/MySQL)
+│   └── RELATORIO_QA_E2E.md      # Relatório consolidado dos 12 defeitos E2E + 85/35 testes
 ├── entities/                    # Usuario, Sala, Participante, Rodada, Aposta, Turno, Carta
 ├── middlewares/                 # authMiddleware.js (JWT), errorHandler.js
 ├── repositories/                # Repositórios MySQL com prepared statements
-├── routes/                      # authRoute, salaRoute, economiaRoute, docsRoute (Swagger)
+├── routes/                      # authRoute, salaRoute, economiaRoute, docsRoute (Swagger 2.0.0)
 ├── services/                    # deckService, economiaService, salaMetaService, salaExpirationService
 ├── sockets/                     # socket.js, jogoSocket.js, blackjackManager.js
-├── tests/                       # 68 testes automatizados em 16 suítes (NODE_ENV=test)
-├── banco.sql                    # Script oficial do banco de dados MySQL
-├── apresentação.md              # Guia completo e roteiro de apresentação para 5 integrantes
+├── tests/                       # 85 testes automatizados em 10 arquivos / 17 suítes (NODE_ENV=test)
+├── .env.example                 # Modelo completo de variáveis de ambiente
+├── docker-compose.yml           # MySQL 8 com auto-importação de banco.sql e healthcheck
+├── banco.sql                    # Script oficial do banco de dados MySQL (7 tabelas intactas)
+├── apresentação.md              # Dossiê técnico detalhado e roteiro para 5 integrantes
+├── agents.md                    # Registro único consolidado de skills e iterações de IA
 ├── next.config.mjs              # Configuração Next.js
 └── server.js                    # Ponto de entrada do servidor Express + Socket.IO
 ```
@@ -217,27 +229,31 @@ O [`services/deckService.js`](services/deckService.js) integra-se à [Deck of Ca
 
 ## Como executar
 
-### Pré-requisitos
-- **Node.js 20+** e **npm**
-- **MySQL 8** (local, container via `docker-compose.yml` ou instância na nuvem)
+> Para o passo a passo completo de primeira instalação (bibliotecas, variáveis `.env`, MySQL local/nuvem, Docker e solução de problemas), consulte [`docs/GUIA_PRIMEIRA_EXECUCAO.md`](docs/GUIA_PRIMEIRA_EXECUCAO.md).
 
-### Passo a passo
+### Pré-requisitos
+- **Node.js `20.12+` (recomendado `22 LTS`)** e **npm `10+`** *(necessário por usar `process.loadEnvFile()` nativo em `database/db.js`)*
+- **MySQL 8** (via `docker compose up -d` com importação automática de `banco.sql`, ou instância local/nuvem)
+
+### Início rápido
 
 ```bash
 # 1. Instalar as dependências
 npm install
 
-# 2. Configurar as variáveis de ambiente (.env)
-# Defina DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, PORT=5000 e JWT_SECRET
+# 2. Copiar o modelo de variáveis de ambiente (.env)
+cp .env.example .env
 
-# 3. Criar as tabelas no MySQL executando o script banco.sql
+# 3. Subir o MySQL 8 via Docker (já importa banco.sql automaticamente)
+docker compose up -d
+# (Alternativa sem Docker: importe banco.sql no seu MySQL 8 local/nuvem e ajuste o .env)
 
 # 4. Terminal 1 — Subir o back-end (API + Socket.IO na porta 5000)
 npm start
 
 # 5. Terminal 2 — Subir o front-end Next.js (porta 3000)
 npm run dev
-# Ou em modo produção:
+# Ou em modo produção (recomendado para apresentação):
 # npm run build && npm run start:web
 ```
 
@@ -252,17 +268,20 @@ npm run dev
 A suíte utiliza `node:test` rodando **100% em memória** (`NODE_ENV=test` + `tests/mockPool.js`), sem alterar o banco de dados nem criar arquivos em disco:
 
 ```bash
-npm run test:security
+npm test
+# (Equivalente: npm run test:security)
 ```
 
-**Cobertura atual (`68` testes em `16` suítes):**
+**Cobertura atual (`85` testes em `10` arquivos / `17` suítes):**
 - Segurança REST, autenticação JWT (`401`, token forjado, `alg: none`, expirado), `scrypt` + `timingSafeEqual` e resistência a **SQL Injection**.
-- Integridade financeira e concorrência (débito atômico `WHERE par_saldo >= ?`, bloqueio de *double-spend* e apostas inválidas).
-- Máquina de estados do Blackjack (`StrictMode`, proteção da carta oculta, prevenção de loop do Dealer, `Dobrar`, pagamentos `3:2` vs `21` de 3+ cartas, desconexão multi-aba com *grace period*).
-- Regras de salas (`Minhas salas`, presença em tempo real, limite de `1..50` rodadas, limite de `1..12` jogadores com bloqueio REST `409`/WebSocket) e economia (`Moedas 21`, pacotes Bronze/Prata/Ouro e cooldown real de `12h` para `+400` fichas).
+- Integridade financeira e concorrência (débito atômico `WHERE par_saldo >= ?`, bloqueio de *double-spend*, estorno em corrida de fim de timer e apostas inválidas).
+- Máquina de estados do Blackjack (`StrictMode`, proteção da carta oculta, prevenção de loop do Dealer, `Dobrar`, pagamentos `3:2` vs `21` de 3+ cartas, `AGUARDANDO_REINICIO`, desconexão multi-aba com *grace period*).
+- Regras de salas (`Minhas salas`, presença em tempo real, `sair_sala` com `ack`, limite de `1..50` rodadas, limite de `1..12` jogadores com bloqueio REST `409`/WebSocket) e economia (`Moedas 21`, pacotes Bronze/Prata/Ouro e cooldown real de `12h` para `+400` fichas).
+- Regressão E2E (`REG-01`..`REG-17` em `tests/e2e_fixes_regression.test.js`) cobrindo os 12 defeitos encontrados e resolvidos na auditoria ao vivo (detalhes em [`docs/RELATORIO_QA_E2E.md`](docs/RELATORIO_QA_E2E.md)).
 
 ---
 
-## Roteiro de Apresentação
+## Roteiro de Apresentação e Histórico de IA
 
-Para a apresentação em grupo (**5 integrantes**), consulte o roteiro detalhado com divisão de falas, demonstrações ao vivo e perguntas da banca em [`apresentação.md`](apresentação.md).
+- **Apresentação para a banca (5 integrantes):** consulte o dossiê técnico, diagramas, roteiro de falas e perguntas da banca em [`apresentação.md`](apresentação.md).
+- **Agentes de IA e Skills:** consulte o registro consolidado em [`agents.md`](agents.md).

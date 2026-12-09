@@ -1,20 +1,28 @@
 services:
   mysql:
     image: mysql:8.0
-    container_name: mysql-dev
+    container_name: fipp21-mysql
     restart: unless-stopped
 
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: ${DB_NAME}
-      MYSQL_USER: ${DB_USER}
-      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_dev_password}
+      MYSQL_DATABASE: ${DB_NAME:-blackjack}
+      MYSQL_USER: ${DB_USER:-fipp21}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-fipp21_dev_password}
 
     ports:
-      - "3306:3306"
+      - "${DB_PORT:-3306}:3306"
 
     volumes:
       - mysql_data:/var/lib/mysql
+      # Importa automaticamente o schema oficial (7 tabelas) na primeira criação do volume
+      - ./banco.sql:/docker-entrypoint-initdb.d/01-banco.sql:ro
+
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-root_dev_password}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
 volumes:
   mysql_data:

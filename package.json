@@ -14,13 +14,14 @@
     "build": "next build",
     "start:web": "next start",
     "start": "node server.js",
+    "test": "NODE_ENV=test node --test tests/*.test.js",
     "test:security": "NODE_ENV=test node --test tests/*.test.js"
   },
-  "name": "pfs2",
+  "name": "fipp21-blackjack-multiplayer",
   "version": "1.0.0",
   "main": "server.js",
-  "author": "",
+  "author": "Equipe FIPP21 — 4º Semestre FullStack",
   "license": "ISC",
-  "description": "",
+  "description": "FIPP21 — Plataforma Multiplayer de Blackjack (21) em Tempo Real com Next.js 16, React 19, Express, Socket.IO e MySQL 8",
   "type": "module"
 }
